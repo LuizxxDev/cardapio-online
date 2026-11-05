@@ -2,18 +2,83 @@
 @tailwind components;
 
 /* Estilos próprios (antes dos utilitários, para que as classes do Tailwind tenham prioridade) */
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/inter.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap
+}
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("fonts/bricolage.woff2") format("woff2");
+  font-weight: 700 800;
+  font-style: normal;
+  font-display: swap
+}
+
 :root {
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
   --ease: cubic-bezier(.23, 1, .32, 1);
-  --hh: 5rem
+  --hh: 4rem;
+
+  /* tokens: ver DESIGN.md */
+  --ground: #0c0a09;
+  --surface: #1c1917;
+  --surface-2: #292524;
+  --ink: #fafaf9;
+  --ink-2: #d6d3d1;
+  --ink-3: #a8a29e;
+  --accent: #c12612;
+  --accent-ink: #e5604d;
+  --confirm: #15803d;
+  --pix: #32bcad;
+  --danger: #fb7185;
+  --radius-control: 12px;
+  --radius-media: 16px;
+  --touch: 44px;
+  --dur-fast: 150ms;
+  --dur-base: 220ms
 }
 
-/* cabeçalho compacto depois de rolar a página (classe .hc no body) */
-body.hc {
-  --hh: 3.5rem
+::selection {
+  background: var(--accent);
+  color: #fff
+}
+
+html {
+  scrollbar-color: var(--surface-2) var(--ground)
+}
+
+a {
+  text-underline-offset: .18em
+}
+
+input,
+textarea {
+  caret-color: var(--accent-ink)
+}
+
+/* a luz da página: acesa com a loja aberta, mais baixa com a loja fechada */
+.hero-foto {
+  opacity: .6;
+  transition: opacity .4s ease
+}
+
+.foto {
+  transition-property: opacity, transform
+}
+
+.fechada .hero-foto {
+  opacity: .4
+}
+
+.fechada .foto {
+  opacity: .72
 }
 
 html {
@@ -21,7 +86,7 @@ html {
 }
 
 body {
-  background: radial-gradient(ellipse 70% 100% at 50% 0, rgba(193, 38, 18, .28), transparent) no-repeat top/100% 640px, #0c0a09
+  background: var(--ground)
 }
 
 button,
@@ -126,20 +191,21 @@ button,
   }
 }
 
-@keyframes rise {
+@keyframes passo {
   from {
     opacity: 0;
-    transform: translateY(10px)
-  }
-
-  to {
-    opacity: 1;
-    transform: none
+    transform: translateY(8px)
   }
 }
 
-.rise {
-  animation: rise .4s var(--ease) both
+.passo {
+  animation: passo var(--dur-base) var(--ease)
+}
+
+@keyframes aparece {
+  from {
+    opacity: 0
+  }
 }
 
 @keyframes up {
@@ -189,9 +255,12 @@ button,
   }
 
   .up,
-  .bump,
-  .rise {
+  .bump {
     animation: none
+  }
+
+  .passo {
+    animation: aparece var(--dur-fast) ease-out
   }
 
   .veil,
@@ -201,6 +270,7 @@ button,
 
   .sheet,
   #modbox.sheet,
+  #panel.sheet,
   #toast {
     transform: none
   }
