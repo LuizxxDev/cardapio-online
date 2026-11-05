@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Acessibilidade – Fabi Burguer</title>
+  <meta name="description" content="Recursos de acessibilidade do cardápio online da Fabi Burguer, limites conhecidos e como relatar barreiras.">
+  <link rel="canonical" href="https://fabi-burguer.vercel.app/acessibilidade">
+  <meta property="og:url" content="https://fabi-burguer.vercel.app/acessibilidade">
+  <meta property="og:title" content="Acessibilidade – Fabi Burguer">
+  <meta property="og:description" content="Recursos de acessibilidade do cardápio online da Fabi Burguer, limites conhecidos e como relatar barreiras.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fabi Burguer">
+  <meta property="og:image" content="https://fabi-burguer.vercel.app/fotos/og.jpg">
+  <meta name="theme-color" content="#0c0a09">
+  <link rel="icon" type="image/png" href="/fotos/logo-192.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+
+<body class="bg-stone-950 font-body leading-relaxed text-stone-300">
+  <header class="border-b border-white/10">
+    <div class="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+      <a href="/" class="flex min-h-[44px] items-center gap-3 font-display text-lg font-extrabold text-white"><img src="/fotos/logo-88.webp" width="40" height="40" alt="" class="h-10 w-10 rounded-full">Fabi Burguer</a>
+      <a href="/" class="ml-auto inline-flex min-h-[44px] items-center text-sm font-bold text-red-400 underline hover:text-white">Voltar ao cardápio</a>
+    </div>
+  </header>
+  <main class="mx-auto max-w-3xl px-4 py-8">
+    <h1 class="flex items-center gap-3 font-display text-3xl font-extrabold leading-tight text-white"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-8 w-8 shrink-0"><circle cx="16" cy="4" r="1"/><path d="m18 19 1-7-6 1"/><path d="m5 8 3-3 5.5 3-2.36 3.5"/><path d="M4.24 14.5a5 5 0 0 0 6.88 6"/><path d="M13.76 17.5a5 5 0 0 0-6.88-6"/></svg>Acessibilidade</h1>
+    <p class="mt-2 text-sm text-stone-400">Atualizada em 5 de novembro de 2026.</p>
+    <p class="mt-4">Queremos que todas as pessoas consigam pedir por este site. Usamos as diretrizes WCAG 2.2 como referência, mas não declaramos conformidade total.</p>
+
+    <h2 class="mt-8 font-display text-xl font-extrabold text-white">O que o site oferece</h2>
+    <ul class="mt-2 list-disc space-y-1 pl-5">
+      <li>Navegação completa por teclado, com foco visível e link para pular ao cardápio.</li>
+      <li>Janelas que prendem o foco, fecham com Esc e devolvem o foco ao ponto de origem.</li>
+      <li>Campos com rótulo e mensagens de erro ligadas ao campo.</li>
+      <li>Texto e botões com contraste verificado, e áreas de toque ampliadas.</li>
+      <li>Respeito à preferência do sistema por menos movimento.</li>
+    </ul>
+
+    <h2 class="mt-8 font-display text-xl font-extrabold text-white">Limites conhecidos</h2>
+    <ul class="mt-2 list-disc space-y-1 pl-5">
+      <li>Os testes foram feitos com ferramentas automáticas e navegação por teclado. Ainda não houve teste com pessoas usando leitores de tela.</li>
+      <li>O QR code do Pix não tem alternativa em áudio, mas o mesmo código pode ser copiado por um botão.</li>
+    </ul>
+
+    <h2 class="mt-8 font-display text-xl font-extrabold text-white">Encontrou uma barreira?</h2>
+    <p class="mt-2">Conte para a gente pelo <a class="text-red-400 underline hover:text-white" href="https://wa.me/5591982516965" target="_blank" rel="noopener">WhatsApp da loja, (91) 98251-6965</a>. Você também pode fazer todo o pedido por mensagem.</p>
+
+  </main>
+  <footer class="border-t border-white/10">
+    <nav aria-label="Informações legais" class="mx-auto flex max-w-3xl flex-wrap gap-x-6 px-4 py-4 text-sm"><a class="inline-flex min-h-[44px] items-center underline hover:text-white" href="/privacidade">Privacidade</a><a class="inline-flex min-h-[44px] items-center underline hover:text-white" href="/termos">Termos de uso</a><a class="inline-flex min-h-[44px] items-center underline hover:text-white" href="/acessibilidade">Acessibilidade</a></nav>
+  </footer>
+</body>
+
+</html>
