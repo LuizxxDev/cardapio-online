@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel de pedidos – Fabi Burguer</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0c0a09">
+  <link rel="icon" type="image/png" href="/fotos/logo-192.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/pedidos-config.js"></script>
+  <script src="/vendor/supabase.min.js"></script>
+  <script src="/vendor/qrcode.min.js"></script>
+  <style>
+    /* comprovante: só ele aparece na impressão */
+    #recibo { display: none }
+    @media print {
+      @page { size: var(--papel, 80mm) auto; margin: 0 }
+      html, body { background: #fff !important; color: #000 !important }
+      body > *:not(#recibo) { display: none !important }
+      #recibo { display: block; width: var(--papel, 80mm); padding: 2mm 3mm 6mm; font: 13px/1.3 Arial, Helvetica, sans-serif; color: #000 }
+      #recibo.p58 { font-size: 11.5px }
+      .r-c { text-align: center }
+      .r-t { font-size: 1.15em; font-weight: 700 }
+      .r-n { font-size: 2.4em; font-weight: 800; line-height: 1.05; margin: 1mm 0 }
+      .r-k { font-size: 1.2em; font-weight: 800; letter-spacing: .04em }
+      .r-l { border-top: 1px dashed #000; margin: 2mm 0 }
+      .r-i { display: flex; justify-content: space-between; gap: 2mm; font-weight: 700 }
+      .r-s { padding-left: 3mm; font-size: .92em }
+      .r-tot { display: flex; justify-content: space-between; font-size: 1.25em; font-weight: 800 }
+      .r-av { border: 2px solid #000; padding: 1.5mm; margin: 1.5mm 0; text-align: center; font-weight: 800 }
+      .r-qr { display: flex; justify-content: center; margin-top: 2mm }
+      .r-qr img, .r-qr canvas { width: 26mm !important; height: 26mm !important }
+    }
+  </style>
+</head>
+
+<body class="min-h-[100svh] bg-stone-950 font-body text-stone-200">
+  <header class="border-b border-white/10">
+    <div class="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3">
+      <img src="/fotos/logo-88.webp" width="40" height="40" alt="" class="h-10 w-10 rounded-full">
+      <h1 class="font-display text-xl font-extrabold text-white">Painel de pedidos</h1>
+      <span id="con" role="status" class="ml-auto inline-flex items-center gap-2 rounded-full bg-stone-800 px-3 py-1 text-sm font-bold text-stone-300"><span class="h-2 w-2 rounded-full bg-stone-500"></span>Desconectado</span>
+      <button id="sair" type="button" class="hidden min-h-[44px] rounded-xl px-3 text-sm font-bold text-stone-300 underline hover:text-white">Sair</button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-3xl px-4 py-6">
+    <section id="semConfig" class="hidden rounded-2xl bg-stone-900 p-5">
+      <h2 class="font-display text-lg font-extrabold text-white">Banco de pedidos não configurado</h2>
+      <p class="mt-2">Preencha <code>pedidos-config.js</code> com a URL e a chave pública do projeto Supabase da loja. O passo a passo está em <code>supabase/LEIA-ME.md</code>.</p>
+    </section>
+
+    <form id="login" class="mx-auto hidden max-w-sm rounded-2xl bg-stone-900 p-5" novalidate>
+      <h2 class="font-display text-lg font-extrabold text-white">Entrar</h2>
+      <label class="mt-4 block text-sm font-bold text-stone-300">E-mail<input id="email" name="email" type="email" autocomplete="username" required class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-red-400"></label>
+      <label class="mt-3 block text-sm font-bold text-stone-300">Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-red-400"></label>
+      <p id="loginErro" role="alert" class="mt-3 min-h-[1.25rem] text-sm font-bold text-rose-400"></p>
+      <button type="submit" class="mt-2 min-h-[48px] w-full rounded-xl bg-red-600 font-extrabold text-white transition hover:brightness-110 active:scale-[.97]">Entrar</button>
+    </form>
+
+    <div id="app" class="hidden">
+      <section aria-label="Impressão" class="rounded-2xl bg-stone-900 p-4">
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <label class="flex min-h-[44px] cursor-pointer items-center gap-2 font-bold text-white"><input id="auto" type="checkbox" class="h-5 w-5 accent-red-600">Imprimir automaticamente</label>
+          <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold">Papel
+            <select id="papel" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="80">80 mm</option><option value="58">58 mm</option></select></label>
+          <label class="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold"><input id="som" type="checkbox" class="h-5 w-5 accent-red-600">Som ao chegar</label>
+          <button id="teste" type="button" class="ml-auto min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Imprimir teste</button>
+        </div>
+        <p class="mt-3 text-sm text-stone-400">Deixe esta página aberta durante o expediente, em um único computador. Para imprimir sem a janela de confirmação, abra pelo atalho com <code>--kiosk-printing</code> (veja o guia).</p>
+      </section>
+
+      <div class="mt-6 flex items-end justify-between gap-3">
+        <h2 class="font-display text-xl font-extrabold text-white">Pedidos de hoje</h2>
+        <span id="cont" class="text-sm text-stone-400"></span>
+      </div>
+      <ul id="lista" class="mt-3 space-y-2"></ul>
+      <p id="vazio" class="mt-6 hidden text-center text-stone-400">Nenhum pedido nas últimas 12 horas.</p>
+    </div>
+  </main>
+
+  <div id="recibo" aria-hidden="true"></div>
+
+  <script>
+    var P = { sb: null, pedidos: {}, fila: [], imprimindo: false, ultimo: null, poll: 0, canal: null };
+    var $ = function (i) { return document.getElementById(i) };
+    /* tudo que vem do banco foi digitado por visitantes: sempre escapar */
+    var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] }) };
+    var R = function (v) { var p = (+v || 0).toFixed(2).split("."); return "R$ " + p[0].replace(/\B(?=(\d{3})+$)/g, ".") + "," + p[1] };
+    var hora = function (d) { return new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Belem" }) };
+    var data = function (d) { return new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Belem" }) };
+    var pref = function (k, v) { try { if (v === undefined) return localStorage.getItem("painel_" + k); localStorage.setItem("painel_" + k, v) } catch (e) { return null } };
+
+    function conexao(estado) {
+      var c = { on: ["bg-emerald-500", "Conectado"], wait: ["bg-amber-400", "Reconectando…"], off: ["bg-rose-500", "Desconectado"] }[estado];
+      $("con").innerHTML = '<span class="h-2 w-2 rounded-full ' + c[0] + '"></span>' + c[1];
+    }
+
+    /* ---- comprovante ---- */
+    function recibo(p) {
+      var it = (Array.isArray(p.itens) ? p.itens : []).map(function (i) {
+        return '<div class="r-i"><span>' + esc(i.q) + 'x ' + esc(i.n) + '</span><span>' + R(i.t) + '</span></div>'
+          + (Array.isArray(i.ad) && i.ad.length ? '<div class="r-s">+ ' + esc(i.ad.join(", ")) + '</div>' : '')
+          + (i.obs ? '<div class="r-s">Obs: ' + esc(i.obs) + '</div>' : '');
+      }).join("");
+      var pag = esc(p.pagamento) + (p.troco_para ? ' · troco para ' + R(p.troco_para) + ' (levar ' + R(p.troco_para - p.total) + ')' : '');
+      return '<div class="r-c r-t">FABI BURGUER</div>'
+        + (p.teste ? '<div class="r-av">TESTE · NÃO PREPARAR</div>' : '')
+        + '<div class="r-c r-n">#' + esc(p.numero) + '</div>'
+        + '<div class="r-c r-k">' + (p.tipo === "retirada" ? "RETIRADA NO BALCÃO" : "ENTREGA") + '</div>'
+        + '<div class="r-c">' + data(p.criado_em) + '</div>'
+        + '<div class="r-av">Confirme o pedido #' + esc(p.numero) + ' no WhatsApp antes de preparar</div>'
+        + '<div class="r-l"></div>' + it
+        + (p.observacao ? '<div class="r-l"></div><div><b>Obs:</b> ' + esc(p.observacao) + '</div>' : '')
+        + '<div class="r-l"></div><div class="r-i" style="font-weight:400"><span>Subtotal</span><span>' + R(p.subtotal) + '</span></div>'
+        + (p.tipo === "entrega" ? '<div class="r-i" style="font-weight:400"><span>Entrega</span><span>' + (p.taxa == null ? "a confirmar" : p.taxa == 0 ? "Grátis" : R(p.taxa)) + '</span></div>' : '')
+        + '<div class="r-tot"><span>' + (p.taxa == null && p.tipo === "entrega" ? "TOTAL SEM ENTREGA" : "TOTAL") + '</span><span>' + R(p.total) + '</span></div>'
+        + '<div>Pagamento: ' + pag + '</div>'
+        + '<div class="r-l"></div><div><b>' + esc(p.nome) + '</b></div><div>' + esc(p.telefone) + '</div>'
+        + (p.endereco ? '<div>' + esc(p.endereco) + '</div>' : '') + (p.referencia ? '<div>Ref.: ' + esc(p.referencia) + '</div>' : '')
+        + (p.mapa ? '<div class="r-qr" id="rqr"></div><div class="r-c">Localização do cliente</div>' : '');
+    }
+    function imprimir(p) {
+      return new Promise(function (ok) {
+        var r = $("recibo"), w = $("papel").value;
+        document.documentElement.style.setProperty("--papel", w + "mm");
+        r.className = w === "58" ? "p58" : ""; r.innerHTML = recibo(p);
+        if (p.mapa && /^https:\/\/www\.google\.com\/maps\?q=-?[0-9.]+,-?[0-9.]+$/.test(p.mapa) && window.QRCode) new QRCode($("rqr"), { text: p.mapa, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M });
+        var fim = false, pronto = function () { if (fim) return; fim = true; window.removeEventListener("afterprint", pronto); ok() };
+        window.addEventListener("afterprint", pronto);
+        setTimeout(function () { window.print(); setTimeout(pronto, 1500) }, 150);
+      });
+    }
+    function proximo() {
+      if (P.imprimindo || !P.fila.length) return;
+      P.imprimindo = true; var p = P.fila.shift();
+      imprimir(p).then(function () {
+        P.imprimindo = false;
+        if (p.id) marcar(p);
+        proximo();
+      });
+    }
+    function enfileirar(p) { if (P.fila.some(function (x) { return x.id === p.id })) return; P.fila.push(p); proximo() }
+    function marcar(p) {
+      var agora = new Date().toISOString(); p.impresso_em = agora; desenhar();
+      P.sb.from("pedidos").update({ impresso_em: agora }).eq("id", p.id).then(function (r) { if (r.error) console.warn("não marcou impresso", r.error.message) });
+    }
+
+    /* ---- lista ---- */
+    function desenhar() {
+      var l = Object.keys(P.pedidos).map(function (k) { return P.pedidos[k] }).sort(function (a, b) { return b.id - a.id });
+      $("vazio").classList.toggle("hidden", l.length > 0);
+      $("cont").textContent = l.length ? l.length + (l.length === 1 ? " pedido" : " pedidos") : "";
+      $("lista").innerHTML = l.map(function (p) {
+        return '<li class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-stone-900 p-4">'
+          + '<span class="font-display text-2xl font-extrabold text-white">#' + esc(p.numero) + '</span>'
+          + '<span class="min-w-0 flex-1"><b class="flex min-w-0 items-center gap-2 text-white"><span class="truncate">' + esc(p.nome) + '</span>' + (p.teste ? '<span class="shrink-0 rounded-md bg-amber-400 px-1.5 text-xs font-extrabold text-black">TESTE</span>' : '') + '</b>'
+          + '<span class="block text-sm text-stone-400">' + hora(p.criado_em) + ' · ' + (p.tipo === "retirada" ? "Retirada" : "Entrega") + ' · ' + R(p.total) + ' · ' + esc(p.pagamento) + '</span></span>'
+          + '<span class="text-sm ' + (p.impresso_em ? 'text-emerald-400' : 'font-bold text-amber-300') + '">' + (p.impresso_em ? 'Impresso às ' + hora(p.impresso_em) : 'Aguardando impressão') + '</span>'
+          + '<button type="button" data-id="' + esc(p.id) + '" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">' + (p.impresso_em ? 'Imprimir de novo' : 'Imprimir') + '</button></li>';
+      }).join("");
+    }
+    function receber(p, inicial) {
+      if (!p || P.pedidos[p.id]) return;
+      P.pedidos[p.id] = p; if (!P.ultimo || p.criado_em > P.ultimo) P.ultimo = p.criado_em;
+      desenhar();
+      if (inicial) { if (!p.impresso_em && Date.now() - new Date(p.criado_em) < 60 * 60 * 1000 && $("auto").checked) enfileirar(p); return }
+      if ($("som").checked) bip();
+      if ($("auto").checked && !p.impresso_em) enfileirar(p);
+    }
+    function bip() {
+      try { var a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.25, a.currentTime); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + .6); o.start(); o.stop(a.currentTime + .6) } catch (e) { }
+    }
+
+    /* ---- banco ---- */
+    function carregar() {
+      var desde = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
+      return P.sb.from("pedidos").select("*").gte("criado_em", desde).order("id", { ascending: true }).limit(300).then(function (r) {
+        if (r.error) { conexao("off"); return }
+        r.data.forEach(function (p) { receber(p, true) });
+      });
+    }
+    /* rede de segurança: busca pedidos novos a cada 20 s, caso o tempo real caia */
+    function buscarNovos() {
+      if (!P.ultimo) return carregar();
+      P.sb.from("pedidos").select("*").gt("criado_em", P.ultimo).order("id", { ascending: true }).limit(100).then(function (r) {
+        if (r.error) { conexao("wait"); return }
+        r.data.forEach(function (p) { receber(p) });
+      });
+    }
+    function entrar() {
+      $("login").classList.add("hidden"); $("app").classList.remove("hidden"); $("sair").classList.remove("hidden");
+      carregar().then(function () {
+        P.canal = P.sb.channel("pedidos").on("postgres_changes", { event: "INSERT", schema: "public", table: "pedidos" }, function (m) { receber(m.new) })
+          .subscribe(function (s) { conexao(s === "SUBSCRIBED" ? "on" : s === "CLOSED" ? "off" : "wait") });
+        clearInterval(P.poll); P.poll = setInterval(buscarNovos, 20000);
+      });
+      if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () { });
+    }
+    function mostrarLogin() { $("app").classList.add("hidden"); $("sair").classList.add("hidden"); $("login").classList.remove("hidden"); conexao("off"); $("email").focus() }
+
+    /* ---- início ---- */
+    $("auto").checked = pref("auto") !== "0";
+    $("som").checked = pref("som") !== "0";
+    $("papel").value = pref("papel") || "80";
+    $("auto").onchange = function () { pref("auto", this.checked ? "1" : "0") };
+    $("som").onchange = function () { pref("som", this.checked ? "1" : "0") };
+    $("papel").onchange = function () { pref("papel", this.value) };
+    $("lista").onclick = function (e) { var b = e.target.closest("button[data-id]"); if (b && P.pedidos[b.dataset.id]) enfileirar(P.pedidos[b.dataset.id]) };
+    $("teste").onclick = function () {
+      enfileirar({ id: 0, numero: 1234, teste: true, tipo: "entrega", criado_em: new Date().toISOString(), nome: "Teste de impressão", telefone: "(91) 90000-0000", endereco: "Rua de Teste, 100 – Bairro", referencia: "Portão azul", mapa: "https://www.google.com/maps?q=-1.389095,-48.425463", itens: [{ q: 2, n: "X Bacon", ad: ["1x Ovo"], obs: "sem cebola", t: 44 }, { q: 1, n: "Coca Cola 1L", ad: [], obs: "", t: 10 }], observacao: "Caprichar no molho", subtotal: 54, taxa: 3, total: 57, pagamento: "Dinheiro", troco_para: 100 });
+    };
+    $("login").onsubmit = function (e) {
+      e.preventDefault(); $("loginErro").textContent = "";
+      P.sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("senha").value }).then(function (r) {
+        if (r.error) { $("loginErro").textContent = "E-mail ou senha incorretos."; return }
+        $("senha").value = ""; entrar();
+      });
+    };
+    $("sair").onclick = function () { clearInterval(P.poll); if (P.canal) P.sb.removeChannel(P.canal); P.sb.auth.signOut().then(function () { P.pedidos = {}; desenhar(); mostrarLogin() }) };
+
+    var c = window.PEDIDOS || {};
+    if (!c.url || !c.chave || !window.supabase) { $("semConfig").classList.remove("hidden") }
+    else {
+      P.sb = window.supabase.createClient(c.url, c.chave, { auth: { persistSession: true, autoRefreshToken: true } });
+      P.sb.auth.getSession().then(function (r) { if (r.data && r.data.session) entrar(); else mostrarLogin() });
+    }
+  </script>
+</body>
+
+</html>

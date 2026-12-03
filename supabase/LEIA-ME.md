@@ -1,0 +1,50 @@
+# Impressão automática de pedidos
+
+Cada pedido enviado pelo cardápio é gravado no banco da loja. O painel em `/painel`, aberto no computador ligado à impressora térmica, recebe o pedido e imprime na hora. Se o banco não estiver configurado ou falhar, o cardápio continua funcionando só pelo WhatsApp.
+
+O comprovante sai com a frase **"Confirme o pedido #NNNN no WhatsApp antes de preparar"**. O pedido é gravado quando o cliente toca em "Enviar pelo WhatsApp", mas ele pode desistir antes de mandar a mensagem. Prepare só o que chegou na conversa.
+
+## 1. Criar o banco (uma vez)
+
+1. Crie uma conta grátis em https://supabase.com com o e-mail da loja.
+2. Crie um projeto chamado `fabi-burguer`, na região **South America (São Paulo)**. Guarde a senha do banco.
+3. No projeto, abra **SQL Editor**, cole todo o arquivo `supabase/pedidos.sql` e clique em **Run**.
+4. Em **Authentication > Users > Add user**, crie o login da loja, com e-mail e uma senha forte.
+5. Em **Authentication > Sign In / Providers**, desligue **Allow new users to sign up**.
+6. Volte ao SQL Editor e rode a linha abaixo, trocando pelo e-mail do passo 4:
+   ```sql
+   insert into public.equipe (user_id) select id from auth.users where email = 'email-da-loja@exemplo.com' on conflict do nothing;
+   ```
+7. Abra **Project Settings > API Keys** e copie a **Publishable key** (`sb_publishable_...`). Em **Data API**, copie a **Project URL**.
+8. Coloque as duas em `pedidos-config.js`, publique o site e confira se `/painel` mostra a tela de login.
+
+**Nunca coloque no site a secret key nem a `service_role`.** A publishable key é pública: com ela, um visitante só consegue inserir pedido, nunca ler.
+
+## 2. Preparar o computador Windows (uma vez)
+
+1. Instale o driver da impressora térmica e defina-a como **impressora padrão** do Windows.
+2. Nas preferências da impressora, escolha o papel em rolo de **80 mm** (ou 58 mm).
+3. Crie um atalho na área de trabalho com este destino, em uma linha só:
+   ```
+   "C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="C:\PainelFabi" --kiosk-printing --app=https://fabi-burguer.vercel.app/painel
+   ```
+   - `--kiosk-printing` imprime direto na impressora padrão, sem a janela de confirmação.
+   - `--user-data-dir` abre um Chrome separado, para a opção funcionar mesmo com outro Chrome aberto.
+4. Na primeira vez, abra o painel **sem** o atalho, clique em **Imprimir teste** e, na janela de impressão, deixe as **margens em Nenhuma** e desmarque **Cabeçalhos e rodapés**. O Chrome guarda essas escolhas.
+5. Entre com o login da loja, escolha o papel e deixe **Imprimir automaticamente** ligado.
+6. Para abrir o painel junto com o Windows: tecle `Win + R`, digite `shell:startup` e copie o atalho para essa pasta.
+7. Em **Configurações > Energia**, deixe o computador **nunca suspender** durante o expediente.
+
+## 3. No dia a dia
+
+- Deixe o painel aberto em **um computador só**. Dois painéis abertos imprimem cada pedido duas vezes.
+- A bolinha no topo mostra a conexão: verde é conectado; amarelo está reconectando. Além do tempo real, o painel procura pedidos novos a cada 20 segundos.
+- Pedidos que chegaram com o painel fechado aparecem na lista. Os da última hora imprimem sozinhos ao abrir; os mais antigos têm o botão **Imprimir**.
+- Pedidos feitos em `?aberto=1` saem com **TESTE · NÃO PREPARAR**.
+- Os pedidos ficam 30 dias no banco e depois são apagados automaticamente. Para mudar o prazo, altere `supabase/pedidos.sql` e a Política de Privacidade juntos.
+- Para evitar abuso, o banco recusa mais de 4 pedidos do mesmo telefone em 10 minutos e mais de 40 pedidos no total em 10 minutos.
+
+## Limites
+
+- A impressão é feita pelo Chrome via driver do Windows. Não há corte automático de papel nem acionamento de gaveta, que dependem de comandos ESC/POS.
+- No plano grátis, o Supabase pausa projetos sem uso por uma semana. Pedidos contam como uso; se a loja ficar fechada por muito tempo, confira se o projeto está ativo.

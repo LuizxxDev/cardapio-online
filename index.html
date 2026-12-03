@@ -23,6 +23,7 @@
   <link rel="icon" type="image/png" href="fotos/logo-192.png">
   <link rel="apple-touch-icon" href="fotos/logo-192.png">
   <script defer src="vendor/qrcode.min.js"></script>
+  <script defer src="pedidos-config.js"></script>
   <link rel="preload" href="fotos/hero-bg-800.webp" as="image" media="(max-width: 767px)" fetchpriority="high">
   <link rel="preload" href="fotos/hero-bg.webp" as="image" media="(min-width: 768px)" fetchpriority="high">
   <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
@@ -594,7 +595,7 @@
       });
       var h = steps() + '<div id="st1"' + (cstep === 1 ? '' : ' class="hidden"') + '>' + sec("Itens do pedido", '<div class="mt-1">' + it + '</div>' + sugg() + '<label class="' + C.lab + '">Observações gerais<textarea id="obs" name="obs" maxlength="300" rows="2" class="' + C.inp + '" placeholder="Ex.: ponto da carne, troca de bebida"></textarea></label>') + '</div>';
       h += '<div id="st2"' + (cstep === 2 ? '' : ' class="hidden"') + '><button type="button" onclick="goStep(1)" class="mt-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-red-400 hover:text-red-300">' + ic("down", "h-4 w-4 rotate-90") + 'Voltar aos itens</button>';
-      h += sec("Seus dados", fold("d", foldD, keep.nome || "", keep.tel || "", f("nome", "Nome", "text", 'autocomplete="name" autocapitalize="words" maxlength="80"') + f("tel", "WhatsApp / Telefone", "tel", 'autocomplete="tel" inputmode="numeric" maxlength="15" placeholder="(91) 99999-9999" oninput="mask(this,1)"')) + '<p class="mt-2 text-xs text-stone-400">Usamos estes dados para preparar e entregar o pedido. Eles vão para a loja pelo WhatsApp quando você envia, e ficam salvos neste aparelho para o próximo pedido. <button type="button" class="inline-flex min-h-[44px] items-center underline" onclick="clearCli()">Apagar deste aparelho</button> · <a class="inline-flex min-h-[44px] items-center underline" href="privacidade" target="_blank" rel="noopener">Privacidade</a></p>');
+      h += sec("Seus dados", fold("d", foldD, keep.nome || "", keep.tel || "", f("nome", "Nome", "text", 'autocomplete="name" autocapitalize="words" maxlength="80"') + f("tel", "WhatsApp / Telefone", "tel", 'autocomplete="tel" inputmode="numeric" maxlength="15" placeholder="(91) 99999-9999" oninput="mask(this,1)"')) + '<p class="mt-2 text-xs text-stone-400">Usamos estes dados para preparar e entregar o pedido. Eles vão para a loja pelo WhatsApp quando você envia' + (window.PEDIDOS && PEDIDOS.url ? ', e uma cópia fica 30 dias no sistema da loja para a impressão na cozinha' : '') + '. Também ficam salvos neste aparelho para o próximo pedido. <button type="button" class="inline-flex min-h-[44px] items-center underline" onclick="clearCli()">Apagar deste aparelho</button> · <a class="inline-flex min-h-[44px] items-center underline" href="privacidade" target="_blank" rel="noopener">Privacidade</a></p>');
       var bf = CFG.bairros.length ? '<label class="' + C.lab + '">Bairro<select id="bai" class="' + C.inp + '" onchange="setBairro(this.value)"><option value="">Escolha o bairro</option>' + CFG.bairros.map(function (b) { return '<option value="' + esc(b[0]) + '"' + (bairroSel === b[0] ? ' selected' : '') + '>' + esc(b[0]) + ' · ' + R(b[1]) + '</option>' }).join("") + '</select><span id="e_bai" role="alert" class="hidden mt-1 block text-sm font-bold text-rose-400"></span></label>' : f("bai", "Bairro", "text", 'autocomplete="address-level3" autocapitalize="words" maxlength="60"');
       var tp = CFG.retirada ? '<div role="radiogroup" aria-label="Como receber" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">' + tpc("entrega", "bike", "Entrega", etxt()) + tpc("retirada", "store", "Retirar no balcão", "Sem taxa de entrega") + '</div>' : '';
       var locB = '<div id="locWrap">' + locBtn() + '<p id="locMsg" role="alert" class="hidden"></p></div><small class="' + C.sm + ' mt-2">' + (CFG.lojaLat != null ? "Calcula a taxa pelo caminho das ruas (grátis até " + Math.round(CFG.gratisAteKm * 1000) + " m, depois R$ " + CFG.porKm.toFixed(2).replace(".", ",") + " por km" + (raioTxt() ? "; entregamos até " + raioTxt() : "") + ") e já preenche o endereço." : "Ajuda o entregador a achar você e já preenche o endereço.") + ' É opcional: sem ela, digite o endereço abaixo e a loja confirma a taxa pelo WhatsApp. Ao usar, sua localização passa pelos serviços OSRM e OpenStreetMap, no exterior, e vai para a loja com o pedido. <a class="underline" href="privacidade" target="_blank" rel="noopener">Saiba mais</a></small>';
@@ -726,7 +727,23 @@
       var u1 = "https://wa.me/" + CFG.loja + "?text=" + encodeURIComponent(m1); lastOrder = { id: id, m2: m2, ent: ent, pay: pay, u1: u1, tot: tot, pend: fee() === null, pix: CFG.pix && pay === "Pix" && fee() !== null ? pixCode(tot, "FB" + id) : "" };
       var sv = ST("cli") || {}; sv.nome = v("nome"); sv.tel = v("tel"); sv.tipo = tipo; if (ent) { sv.rua = v("rua"); sv.num = v("num"); sv.bai = v("bai"); sv.ref = v("ref"); sv.bairro = bairroSel } ST("cli", sv);
       window.open(u1, "_blank", "noopener");
+      registrarPedido({
+        numero: id, teste: TESTE, tipo: ent ? "entrega" : "retirada", nome: v("nome"), telefone: v("tel"),
+        endereco: ent ? v("rua") + ", " + v("num") + " – " + v("bai") : null, referencia: ent && v("ref") ? v("ref") : null,
+        mapa: loc ? "https://www.google.com/maps?q=" + loc.lat.toFixed(6) + "," + loc.lng.toFixed(6) : null,
+        itens: cart.map(function (l) { return { q: l.q, n: all[l.id].n, ad: exList(l), obs: l.obs || "", t: +(unit(l) * l.q).toFixed(2) } }),
+        observacao: v("obs") || null, subtotal: +sub().toFixed(2), taxa: fee() === null ? null : +fee().toFixed(2), total: +tot.toFixed(2),
+        pagamento: pay, troco_para: pay === "Dinheiro" && troco === "sim" ? tp : null
+      });
       doneScreen();
+    }
+    /* grava o pedido no banco da loja para o painel imprimir; se falhar, o pedido segue só pelo WhatsApp */
+    function registrarPedido(p) {
+      var c = window.PEDIDOS; if (!c || !c.url || !c.chave || !window.fetch) return;
+      var h = { apikey: c.chave, "Content-Type": "application/json", Prefer: "return=minimal" };
+      if (/^eyJ/.test(c.chave)) h.Authorization = "Bearer " + c.chave;
+      fetch(c.url.replace(/\/$/, "") + "/rest/v1/pedidos", { method: "POST", keepalive: true, headers: h, body: JSON.stringify(p) })
+        .then(function (r) { if (lastOrder) lastOrder.registrado = r.ok }).catch(function () { if (lastOrder) lastOrder.registrado = false });
     }
     function doneScreen() {
       $("panel").innerHTML = hd("Falta só um passo", "closeCart()") + '<div class="' + C.pb + ' text-center"><h3 class="mt-6 font-display text-2xl font-extrabold">Pedido #' + lastOrder.id + ' montado</h3>'
