@@ -4,6 +4,6 @@
    Nunca coloque aqui a secret key nem a service_role.
    Com url vazia, o site funciona como antes: o pedido vai só pelo WhatsApp. */
 window.PEDIDOS = {
-  url: "",
-  chave: ""
+  url: "https://gfaxbeqiajlepnlmbbjj.supabase.co",
+  chave: "sb_publishable_OHaLSgXGAafse6goE_F7Sw_Y83UU6w7"
 };
