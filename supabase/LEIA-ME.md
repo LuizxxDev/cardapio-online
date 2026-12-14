@@ -63,7 +63,7 @@ Use quando a impressora só funciona com o driver **Generic / Text Only** do Win
 **No painel:**
 
 1. Em **Impressora**, escolha **Programa de impressão (Text Only)**. Deve aparecer, em verde, **Programa conectado · POS80**.
-2. Na primeira vez, o Edge pergunta se o site pode **acessar apps e serviços neste dispositivo**: clique em **Permitir**. Se clicar em Bloquear sem querer, o painel avisa; clique no ícone de informações do site (no alto da janela) e mude para Permitir.
+2. Na primeira vez, o navegador (Chrome ou Edge) pergunta se o site pode **acessar apps e serviços neste dispositivo**: clique em **Permitir**. Se clicar em Bloquear sem querer, o painel avisa; clique no ícone de informações do site (no alto da janela) e mude para Permitir.
 3. Em **Formato**, deixe **Imagem (acentos e QR)** e clique em **Imprimir teste**. Se sair um comprovante bonito, pronto. Se sair símbolos ou nada, escolha **Só texto**: sai sem acentos e sem o QR da localização, mas funciona em qualquer impressora térmica.
 
 Se o programa estiver fechado quando chegar um pedido, aparece uma faixa vermelha, a voz avisa e o pedido fica **Aguardando impressão**: ao abrir o programa, ele sai sozinho em até 15 segundos. O programa só aceita pedidos do painel da Fabi Burguer e só escuta o próprio computador.

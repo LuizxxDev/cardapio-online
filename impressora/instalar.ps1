@@ -124,15 +124,19 @@ Write-Passo "Atalhos"
 $shell = New-Object -ComObject WScript.Shell
 $desk = if ($teste) { $pasta } else { [Environment]::GetFolderPath("Desktop") }
 $ini = if ($teste) { $pasta } else { [Environment]::GetFolderPath("Startup") }
-$edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $edge) { $edge = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe" -ErrorAction SilentlyContinue).'(default)' }
-$argPainel = "--user-data-dir=`"$pasta\Edge`" --autoplay-policy=no-user-gesture-required --app=$SITE/painel"
-if (-not $edge -or -not (Test-Path $edge)) { $edge = "$env:windir\explorer.exe"; $argPainel = "microsoft-edge:$SITE/painel"; Write-Aviso "nao achei o Edge; o atalho do painel abre o navegador padrao" }
+# navegador do painel: Google Chrome (o da loja); se nao tiver, Edge
+$nav = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $nav) { $nav = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe" -ErrorAction SilentlyContinue).'(default)' }
+if (-not $nav -or -not (Test-Path $nav)) { $nav = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1; if ($nav) { Write-Aviso "nao achei o Google Chrome; o atalho do painel usa o Edge" } }
+# perfil separado: as opcoes de som automatico so valem numa janela propria do navegador
+$argPainel = "--user-data-dir=`"$pasta\Navegador`" --autoplay-policy=no-user-gesture-required --app=$SITE/painel"
+if (-not $nav) { $nav = "$env:windir\explorer.exe"; $argPainel = "$SITE/painel"; Write-Aviso "nao achei o Chrome nem o Edge; o atalho do painel abre o navegador padrao" }
+else { Write-Host "   painel vai abrir em: $nav" }
 $argProg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$prog`""
 if ($nomeImp) { $argProg += " -Impressora `"$nomeImp`"" }
 foreach ($dir in @($desk, $ini) | Select-Object -Unique) {
   $a = $shell.CreateShortcut((Join-Path $dir "Fabi Burguer - impressao.lnk")); $a.TargetPath = "powershell.exe"; $a.Arguments = $argProg; $a.WorkingDirectory = $pasta; $a.WindowStyle = 7; $a.Save()
-  $a = $shell.CreateShortcut((Join-Path $dir "Painel Fabi Burguer.lnk")); $a.TargetPath = $edge; $a.Arguments = $argPainel; $a.WorkingDirectory = $pasta; $a.Save()
+  $a = $shell.CreateShortcut((Join-Path $dir "Painel Fabi Burguer.lnk")); $a.TargetPath = $nav; $a.Arguments = $argPainel; $a.WorkingDirectory = $pasta; $a.Save()
 }
 Write-Ok "atalhos criados na area de trabalho e para abrir junto com o Windows"
 
@@ -159,5 +163,5 @@ Write-Host ""
 Write-Host "PRONTO. Agora, no painel que abriu:" -ForegroundColor Cyan
 Write-Host " 1. Entre com o login da loja."
 Write-Host " 2. Em Impressora, escolha 'Programa de impressao (Text Only)'."
-Write-Host " 3. Se o Edge perguntar sobre acessar apps e servicos neste dispositivo, clique em PERMITIR."
+Write-Host " 3. Se o Chrome perguntar sobre acessar apps e servicos neste dispositivo, clique em PERMITIR."
 Write-Host " 4. Em Formato, deixe 'Imagem' e clique em 'Imprimir teste'. Se sair simbolos, escolha 'So texto'."
