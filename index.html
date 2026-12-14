@@ -62,9 +62,22 @@
     /* MODO TESTE: abra o site com ?aberto=1 no final do endereço para simular a loja aberta.
        Ex.: index-novo-visual.html?aberto=1  ·  Para sair, abra o endereço normal (sem ?aberto=1). */
     var TESTE = /[?&]aberto=1(&|$)/.test(location.search);
+    /* status manual definido no painel da loja (aberta, fechada ou pausada). Guarda o último lido por 10 min, para não piscar ao abrir */
+    var LOJA = (function () { try { var x = JSON.parse(localStorage.getItem("fb_loja")); return x && Date.now() - x.t < 600000 ? x.v : null } catch (e) { return null } })();
+    function lojaManual() {
+      if (!LOJA) return null;
+      if (LOJA.modo === "aberta") return { open: true, msg: "Aberto agora" };
+      if (LOJA.modo === "fechada") return { open: false, msg: "Fechado no momento" };
+      if (LOJA.modo === "pausada") {
+        var a = LOJA.ate ? new Date(LOJA.ate) : null;
+        if (!a || a > new Date()) return { open: false, pausa: true, msg: "Pedidos pausados" + (a ? " · voltamos às " + a.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Belem" }) : " no momento"), min: a ? Math.max(1, Math.ceil((a - Date.now()) / 60000)) : null };
+      }
+      return null;
+    }
     function st() {
       if (TESTE) return { open: true, msg: "Aberto (modo teste)" };
       if (CFG.pausado) return { open: false, msg: "Pedidos pausados no momento" };
+      var lm = lojaManual(); if (lm) return lm;
       var H = CFG.horarios; if (!H || !Object.keys(H).length) return { open: null };
       var n = nowBelem(), t = function (x) { var a = x.split(":"); return +a[0] * 60 + +a[1] }, td = H[n.d], pv = H[(n.d + 6) % 7];
       if (pv && t(pv[1]) <= t(pv[0]) && n.m < t(pv[1])) return { open: true, msg: "Aberto agora · até " + pv[1] };
@@ -81,7 +94,7 @@
     /* com a loja fechada a página fica mais escura e mostra quanto falta para abrir */
     function fechadoTxt(x) {
       var q = x.msg.replace("Fechado · abrimos ", ""), m = x.min, a = q === x.msg ? x.msg : q.charAt(0).toUpperCase() + q.slice(1);
-      var c = m == null || m > 1440 ? "" : "Abre em " + (m >= 60 ? Math.floor(m / 60) + " h " : "") + (m % 60 ? m % 60 + " min" : "");
+      var c = m == null || m > 1440 ? "" : (x.pausa ? "Volta em " : "Abre em ") + (m >= 60 ? Math.floor(m / 60) + " h " : "") + (m % 60 ? m % 60 + " min" : "");
       return '<b class="block font-display text-lg font-extrabold leading-tight text-white">' + (c || a) + '</b>' + (c ? a + ". " : "") + (CFG.bloquearFechado ? "Monte o pedido agora; o envio é liberado quando a loja abrir." : "Você pode enviar o pedido; o preparo começa quando a loja abrir.");
     }
     function entregaTxt() { return CFG.lojaLat != null ? "Grátis até " + Math.round(CFG.gratisAteKm * 1000) + " m, depois R$ " + CFG.porKm.toFixed(2).replace(".", ",") + " por km" + (raioTxt() ? " · até " + raioTxt() : "") : CFG.bairros.length ? "Taxa por bairro" : "R$ " + CFG.taxa.toFixed(2).replace(".", ",") }
@@ -745,6 +758,15 @@
       fetch(c.url.replace(/\/$/, "") + "/rest/v1/pedidos", { method: "POST", keepalive: true, headers: h, body: JSON.stringify(p) })
         .then(function (r) { if (lastOrder) lastOrder.registrado = r.ok }).catch(function () { if (lastOrder) lastOrder.registrado = false });
     }
+    /* lê no banco se a loja foi aberta, fechada ou pausada pelo painel. Sem banco ou com falha, vale só o horário */
+    function lerLoja() {
+      var c = window.PEDIDOS; if (!c || !c.url || !c.chave || !window.fetch) return;
+      var h = { apikey: c.chave }; if (/^eyJ/.test(c.chave)) h.Authorization = "Bearer " + c.chave;
+      fetch(c.url.replace(/\/$/, "") + "/rest/v1/loja?select=modo,ate&id=eq.1", { headers: h, cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null })
+        .then(function (d) { if (!d || !d[0]) return; LOJA = { modo: d[0].modo, ate: d[0].ate }; try { localStorage.setItem("fb_loja", JSON.stringify({ v: LOJA, t: Date.now() })) } catch (e) { } drawStatus() })
+        .catch(function () { });
+    }
     function doneScreen() {
       $("panel").innerHTML = hd("Falta só um passo", "closeCart()") + '<div class="' + C.pb + ' text-center"><h3 class="mt-6 font-display text-2xl font-extrabold">Pedido #' + lastOrder.id + ' montado</h3>'
         + '<p class="mt-3 text-stone-300">Abrimos o WhatsApp com seu pedido. <b class="text-white">Toque em enviar na conversa</b> para a Fabi Burguer receber. Sem esse envio, a loja não recebe o pedido. Se o WhatsApp não abriu, use o botão abaixo.</p>'
@@ -770,6 +792,8 @@
     if (TESTE) { var tb = document.createElement("div"); tb.setAttribute("role", "status"); tb.className = "fixed inset-x-0 bottom-0 z-[60] bg-amber-400 px-3 py-1.5 text-center text-xs font-extrabold text-black"; tb.innerHTML = 'MODO TESTE: loja simulada como aberta. A mensagem vai marcada como teste. <a class="underline" href="' + location.pathname + '">Sair do modo teste</a>'; document.body.appendChild(tb) }
     try { drawMenu(); drawDest(); bar(); drawStatus(); drawInfo() } catch (e) { falhou(e) }
     if (window.addEventListener) window.addEventListener("scroll", onSpy, { passive: true }); setInterval(drawStatus, 60000);
+    window.addEventListener("DOMContentLoaded", lerLoja); setInterval(lerLoja, 60000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) lerLoja() });
   </script>
 </body>
 

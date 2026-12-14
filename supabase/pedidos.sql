@@ -133,7 +133,56 @@ begin
 end;
 $$;
 
--- 7. Depois de rodar este arquivo --------------------------------------------
+-- 7. Status da loja: o painel abre, fecha ou pausa; o site obedece ------------
+-- auto = segue o horário do site · aberta/fechada = manual, até voltar ao auto
+-- pausada = sem pedidos até "ate" (ou até retomar, se "ate" for vazio)
+create table if not exists public.loja (
+  id            int         primary key default 1 check (id = 1),
+  modo          text        not null default 'auto' check (modo in ('auto', 'aberta', 'fechada', 'pausada')),
+  ate           timestamptz,
+  atualizado_em timestamptz not null default now()
+);
+insert into public.loja (id) values (1) on conflict do nothing;
+
+alter table public.loja enable row level security;
+revoke all on public.loja from anon, authenticated;
+grant select (id, modo, ate, atualizado_em) on public.loja to anon, authenticated;
+grant update (modo, ate) on public.loja to authenticated;
+
+drop policy if exists "todos veem o status" on public.loja;
+create policy "todos veem o status" on public.loja
+  for select to anon, authenticated
+  using (true);
+
+drop policy if exists "equipe muda o status" on public.loja;
+create policy "equipe muda o status" on public.loja
+  for update to authenticated
+  using ((select public.eh_equipe()))
+  with check ((select public.eh_equipe()));
+
+create or replace function public.ajustar_loja()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.modo <> 'pausada' then new.ate := null; end if;
+  if new.ate is not null and new.ate > now() + interval '12 hours' then
+    raise exception 'pausa de no máximo 12 horas' using errcode = 'P0001';
+  end if;
+  new.atualizado_em := now();
+  return new;
+end;
+$$;
+
+revoke all on function public.ajustar_loja() from public, anon, authenticated;
+
+drop trigger if exists ajustar_loja on public.loja;
+create trigger ajustar_loja
+  before update on public.loja
+  for each row execute function public.ajustar_loja();
+
+-- 8. Depois de rodar este arquivo --------------------------------------------
 -- a) Authentication > Users > Add user: crie o login da loja (e-mail e senha forte).
 -- b) Authentication > Sign In / Providers: desligue "Allow new users to sign up".
 -- c) Rode a linha abaixo trocando o e-mail pelo do login criado:

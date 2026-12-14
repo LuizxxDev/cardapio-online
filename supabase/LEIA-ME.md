@@ -26,16 +26,34 @@ O comprovante sai com a frase **"Confirme o pedido #NNNN no WhatsApp antes de pr
 2. Nas preferências da impressora, escolha o papel em rolo de **80 mm** (ou 58 mm).
 3. Crie um atalho na área de trabalho com este destino, em uma linha só:
    ```
-   "C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="C:\PainelFabi" --kiosk-printing --app=https://fabi-burguer.vercel.app/painel
+   "C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="C:\PainelFabi" --kiosk-printing --autoplay-policy=no-user-gesture-required --app=https://fabi-burguer.vercel.app/painel
    ```
    - `--kiosk-printing` imprime direto na impressora padrão, sem a janela de confirmação.
-   - `--user-data-dir` abre um Chrome separado, para a opção funcionar mesmo com outro Chrome aberto.
+   - `--autoplay-policy=no-user-gesture-required` deixa o painel tocar o som e falar sem precisar de um clique antes.
+   - `--user-data-dir` abre um Chrome separado, para as opções funcionarem mesmo com outro Chrome aberto.
 4. Na primeira vez, abra o painel **sem** o atalho, clique em **Imprimir teste** e, na janela de impressão, deixe as **margens em Nenhuma** e desmarque **Cabeçalhos e rodapés**. O Chrome guarda essas escolhas.
 5. Entre com o login da loja, escolha o papel e deixe **Imprimir automaticamente** ligado.
 6. Para abrir o painel junto com o Windows: tecle `Win + R`, digite `shell:startup` e copie o atalho para essa pasta.
 7. Em **Configurações > Energia**, deixe o computador **nunca suspender** durante o expediente.
 
 ## 3. No dia a dia
+
+### Abrir, fechar e pausar a loja
+
+No topo do painel, em **Loja no site**:
+
+- **Horário automático**: o site abre e fecha sozinho, no horário configurado. É o modo normal.
+- **Abrir agora**: abre o site mesmo fora do horário. Fica aberto até você voltar ao automático.
+- **Fechar agora**: fecha o site mesmo dentro do horário, por exemplo num feriado. Fica fechado até você abrir ou voltar ao automático.
+- **Pausar**: para de aceitar pedidos por 15 min, 30 min, 1 hora ou até você retomar. Use quando a cozinha lotar. Com prazo, volta sozinho ao horário automático.
+
+O site confere o status a cada minuto. Se o banco estiver fora do ar, o site segue só o horário.
+
+### Voz
+
+Com **Voz ao chegar** ligado, o painel fala o número do pedido, se é entrega ou retirada, e o total. Use **Testar voz** para ouvir. A voz em português vem do Windows: se falar com sotaque estrangeiro, instale em **Configurações > Hora e idioma > Fala** a voz *Português (Brasil)*. Se aparecer a faixa amarela **O navegador bloqueou o som e a voz**, clique em **Ativar som e voz**, ou abra o painel pelo atalho acima.
+
+### Pedidos
 
 - Deixe o painel aberto em **um computador só**. Dois painéis abertos imprimem cada pedido duas vezes.
 - A bolinha no topo mostra a conexão: verde é conectado; amarelo está reconectando. Além do tempo real, o painel procura pedidos novos a cada 20 segundos.
