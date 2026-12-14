@@ -43,6 +43,14 @@ Use quando a impressora só funciona com o driver **Generic / Text Only** do Win
 
 **Uma vez, no computador da loja:**
 
+**Jeito rápido:** com a impressora ligada no USB, abra o **PowerShell** (tecla Windows, digite PowerShell, Enter), cole o comando abaixo e tecle Enter. Ele pede permissão de administrador (clique em **Sim**), cria a impressora Text Only se não existir, imprime um teste, instala o programa, cria os atalhos e impede o computador de suspender. Depois é só fazer a parte **No painel**.
+
+```
+[Net.ServicePointManager]::SecurityProtocol='Tls12'; iex ((New-Object Net.WebClient).DownloadString('https://fabi-burguer.vercel.app/impressora/instalar.ps1'))
+```
+
+**Ou, passo a passo:**
+
 1. **Instale a impressora com o driver Generic / Text Only** (se ainda não estiver, como no iFood): **Configurações > Bluetooth e dispositivos > Impressoras e scanners > Adicionar dispositivo > Adicionar manualmente > Adicionar uma impressora local ou de rede com configurações manuais**. Em **Usar uma porta existente**, escolha **USB001 (Porta de impressora virtual para USB)**. Em **Fabricante**, **Generic**; em **Impressoras**, **Generic / Text Only**. Dê o nome **POS80**.
 2. **Baixe o programa** em https://fabi-burguer.vercel.app/impressora/fabi-impressora.ps1 e salve em `C:\PainelFabi\fabi-impressora.ps1` (crie a pasta se precisar).
 3. **Crie o atalho do programa**: botão direito na área de trabalho > **Novo > Atalho**, com este destino, em uma linha só, e o nome **Fabi Burguer - impressão**:
