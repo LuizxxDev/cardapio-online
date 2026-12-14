@@ -160,16 +160,31 @@
         setTimeout(function () { window.print(); setTimeout(pronto, 1500) }, 150);
       });
     }
+    /* antes da impressão automática, reserva o pedido no banco: se outro painel (ou esta página recarregada)
+       já o imprimiu, não imprime de novo. Sem conseguir falar com o banco, imprime assim mesmo. */
+    function reservar(p, manual) {
+      if (!p.id || manual) return Promise.resolve("imprimir");
+      var agora = new Date().toISOString();
+      return P.sb.from("pedidos").update({ impresso_em: agora }).eq("id", p.id).is("impresso_em", null).select("id").then(function (r) {
+        if (r.error || !r.data) return "imprimir";
+        if (!r.data.length) return "ja";
+        p.impresso_em = agora; return "reservado";
+      }, function () { return "imprimir" });
+    }
     function proximo() {
       if (P.imprimindo || !P.fila.length) return;
-      P.imprimindo = true; var p = P.fila.shift();
-      imprimir(p).then(function () {
-        P.imprimindo = false;
-        if (p.id) marcar(p);
-        proximo();
+      P.imprimindo = true; var x = P.fila.shift(), p = x.p;
+      reservar(p, x.manual).then(function (st) {
+        if (st === "ja") { P.imprimindo = false; if (!p.impresso_em) p.impresso_em = new Date().toISOString(); desenhar(); return proximo() }
+        if (st === "reservado") desenhar();
+        imprimir(p).then(function () {
+          P.imprimindo = false;
+          if (p.id && st !== "reservado") marcar(p);
+          proximo();
+        });
       });
     }
-    function enfileirar(p) { if (P.fila.some(function (x) { return x.id === p.id })) return; P.fila.push(p); proximo() }
+    function enfileirar(p, manual) { if (P.fila.some(function (x) { return x.p.id === p.id })) return; P.fila.push({ p: p, manual: !!manual }); proximo() }
     function marcar(p) {
       var agora = new Date().toISOString(); p.impresso_em = agora; desenhar();
       P.sb.from("pedidos").update({ impresso_em: agora }).eq("id", p.id).then(function (r) { if (r.error) console.warn("não marcou impresso", r.error.message) });
@@ -326,7 +341,7 @@
     $("modos").onclick = function (e) { var b = e.target.closest("button[data-modo]"); if (b) mudarLoja(b.dataset.modo) };
     setInterval(desenharLoja, 30000);
     $("papel").onchange = function () { pref("papel", this.value) };
-    $("lista").onclick = function (e) { var b = e.target.closest("button[data-id]"); if (b && P.pedidos[b.dataset.id]) enfileirar(P.pedidos[b.dataset.id]) };
+    $("lista").onclick = function (e) { var b = e.target.closest("button[data-id]"); if (b && P.pedidos[b.dataset.id]) enfileirar(P.pedidos[b.dataset.id], true) };
     $("teste").onclick = function () {
       enfileirar({ id: 0, numero: 1234, teste: true, tipo: "entrega", criado_em: new Date().toISOString(), nome: "Teste de impressão", telefone: "(91) 90000-0000", endereco: "Rua de Teste, 100 – Bairro", referencia: "Portão azul", mapa: "https://www.google.com/maps?q=-1.389095,-48.425463", itens: [{ q: 2, n: "X Bacon", ad: ["1x Ovo"], obs: "sem cebola", t: 44 }, { q: 1, n: "Coca Cola 1L", ad: [], obs: "", t: 10 }], observacao: "Caprichar no molho", subtotal: 54, taxa: 3, total: 57, pagamento: "Dinheiro", troco_para: 100 });
     };
