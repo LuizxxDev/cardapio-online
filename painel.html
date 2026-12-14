@@ -87,7 +87,10 @@
           <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold">Papel
             <select id="papel" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="80">80 mm</option><option value="58">58 mm</option></select></label>
           <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold">Impressora
-            <select id="modoImp" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="windows">Pelo Windows (driver)</option><option value="usb">USB direto (sem driver)</option></select></label>
+            <select id="modoImp" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="windows">Pelo Windows (driver)</option><option value="local">Programa de impressão (Text Only)</option><option value="usb">USB direto (WinUSB)</option></select></label>
+          <label id="formatoBox" class="hidden flex min-h-[44px] items-center gap-2 text-sm font-bold">Formato
+            <select id="formato" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="imagem">Imagem (acentos e QR)</option><option value="texto">Só texto</option></select></label>
+          <span id="localBox" class="hidden min-h-[44px] items-center text-sm font-bold"><span id="localSt" role="status"></span></span>
           <div id="usbBox" class="hidden flex flex-wrap items-center gap-2">
             <button id="usbBtn" type="button" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Conectar impressora USB</button>
             <span id="usbSt" role="status" class="text-sm font-bold"></span>
@@ -219,10 +222,69 @@
       put(0x1b, 0x64, 4, 0x1d, 0x56, 0x42, 0); // avança o papel e corta (se a impressora tiver guilhotina)
       return out.subarray(0, n);
     }
+    function semAcento(t) { return String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[·•]/g, "-").replace(/[–—]/g, "-").replace(/×/g, "x").replace(/[^\x20-\x7e]/g, "?") }
+    function escposTexto(p, col) {
+      var b = [0x1b, 0x40, 0x1b, 0x74, 0], put = function () { for (var i = 0; i < arguments.length; i++) b.push(arguments[i]) };
+      var txt = function (t) { t = semAcento(t); for (var i = 0; i < t.length; i++) b.push(t.charCodeAt(i)) };
+      var quebra = function (t, n) { var ls = [], l = ""; semAcento(t).split(/\s+/).forEach(function (w) { while (w.length > n) { if (l) { ls.push(l); l = "" } ls.push(w.slice(0, n)); w = w.slice(n) } var tt = l ? l + " " + w : w; if (tt.length <= n) l = tt; else { ls.push(l); l = w } }); if (l) ls.push(l); return ls.length ? ls : [""] };
+      var linha = function (t, centro) { put(0x1b, 0x61, centro ? 1 : 0); txt(t); put(0x0a) };
+      var pular = false;
+      partesRecibo(p).forEach(function (x) {
+        if (x.c === "qr") { pular = true; return } // o QR da localização só sai no formato imagem
+        if (pular) { pular = false; return }
+        if (x.c === "hr") return linha(new Array(col + 1).join("-"));
+        if (x.c === "box") { put(0x1b, 0x45, 1); linha(new Array(col + 1).join("=")); quebra(x.t, col).forEach(function (l) { linha(l, true) }); linha(new Array(col + 1).join("=")); put(0x1b, 0x45, 0); return }
+        if (x.c === "row") {
+          var r = semAcento(x.r), ls = quebra(x.l, col - r.length - 1); if (x.b) put(0x1b, 0x45, 1);
+          ls.forEach(function (l, i) { linha(i ? l : l + new Array(Math.max(1, col - l.length - r.length + 1)).join(" ") + r) });
+          if (x.b) put(0x1b, 0x45, 0); return;
+        }
+        var grande = (x.s || 1) >= 2, n = grande ? col >> 1 : col;
+        if (x.b || (x.s || 1) > 1.1) put(0x1b, 0x45, 1); if (grande) put(0x1d, 0x21, 0x11);
+        quebra(x.t, x.c === "sub" ? n - 2 : n).forEach(function (l) { linha((x.c === "sub" ? "  " : "") + l, x.a === "c") });
+        if (grande) put(0x1d, 0x21, 0); if (x.b || (x.s || 1) > 1.1) put(0x1b, 0x45, 0);
+      });
+      put(0x1b, 0x61, 0, 0x1b, 0x64, 4, 0x1d, 0x56, 0x42, 0);
+      return new Uint8Array(b);
+    }
+    function bytesRecibo(p) {
+      var p58 = $("papel").value === "58";
+      return $("formato").value === "texto" ? escposTexto(p, p58 ? 32 : 48) : escpos(reciboImagem(p, p58 ? 384 : 576));
+    }
+    /* programa de impressão no próprio computador (impressora com driver Generic / Text Only) */
+    var LOCAL = { ok: false, nome: "", erro: "", negado: false }, LOCAL_URL = "http://127.0.0.1:17777";
+    function localStatus() {
+      if ($("modoImp").value !== "local") return;
+      fetch(LOCAL_URL + "/status", { cache: "no-store" }).then(function (r) { return r.json() }).then(function (j) {
+        var antes = LOCAL.ok; LOCAL.ok = !!j.ok; LOCAL.nome = j.impressora || ""; LOCAL.erro = j.erro || ""; desenharUSB();
+        if (LOCAL.ok) { usbMsg("", false); if (!antes) pendentes() }
+      }, function () {
+        LOCAL.ok = false; LOCAL.erro = "";
+        /* o navegador pede licença para o site falar com programas do computador; se foi negada, explica */
+        var q = navigator.permissions && navigator.permissions.query ? Promise.all(["local-network-access", "loopback-network"].map(function (n) { return navigator.permissions.query({ name: n }).then(function (r) { return r.state }, function () { return "" }) })) : Promise.resolve([]);
+        q.then(function (st) { LOCAL.negado = st.indexOf("denied") > -1; desenharUSB() });
+      });
+    }
+    function imprimirLocal(p) {
+      try { var bytes = bytesRecibo(p) } catch (e) { usbMsg("Não consegui montar o comprovante: " + e.message, true); return Promise.resolve(false) }
+      return fetch(LOCAL_URL + "/imprimir", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: bytes })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.ok) throw new Error(j.erro || "a impressora não aceitou") }) })
+        .then(function () { usbMsg("", false); if (!LOCAL.ok) localStatus(); return true }, function (e) {
+          var semProg = e instanceof TypeError; LOCAL.ok = false; desenharUSB();
+          usbMsg((semProg ? "O programa de impressão não está aberto neste computador. Abra o atalho Fabi Burguer - impressão." : "A impressão falhou: " + e.message + ".") + " O pedido #" + p.numero + " não foi impresso.", true);
+          return false;
+        });
+    }
     var USB = { dev: null, ep: 0 };
     function usbMsg(t, erro) { var e = $("usbErro"); e.textContent = erro ? t : ""; e.classList.toggle("hidden", !erro); }
     function desenharUSB() {
-      var usb = $("modoImp").value === "usb"; $("usbBox").classList.toggle("hidden", !usb); if (!usb) { usbMsg("", false); return }
+      var modo = $("modoImp").value, usb = modo === "usb", loc = modo === "local";
+      $("usbBox").classList.toggle("hidden", !usb); $("localBox").classList.toggle("hidden", !loc); $("localBox").classList.toggle("flex", loc); $("formatoBox").classList.toggle("hidden", modo === "windows");
+      if (loc) {
+        $("localSt").className = LOCAL.ok ? "text-emerald-400" : "text-amber-300";
+        $("localSt").textContent = LOCAL.ok ? "Programa conectado · " + LOCAL.nome : LOCAL.erro ? "Programa aberto, mas: " + LOCAL.erro : LOCAL.negado ? "O navegador está bloqueando o acesso ao programa. Clique no cadeado ou no ícone de informações do site e permita o acesso a apps e serviços neste dispositivo." : "Programa de impressão não encontrado. Abra o atalho Fabi Burguer - impressão neste computador.";
+      }
+      if (!usb) { if (modo === "windows") usbMsg("", false); return }
       $("usbSt").className = "text-sm font-bold " + (USB.dev ? "text-emerald-400" : "text-amber-300");
       $("usbSt").textContent = !navigator.usb ? "Este navegador não imprime por USB. Use o Edge ou o Chrome." : USB.dev ? "Conectada: " + (USB.dev.productName || "impressora USB") : "Impressora não conectada";
       $("usbBtn").textContent = USB.dev ? "Trocar impressora" : "Conectar impressora USB";
@@ -263,7 +325,7 @@
     }
     function imprimirUSB(p) {
       if (!USB.dev) { usbMsg("A impressora USB não está conectada. O pedido #" + p.numero + " não foi impresso: confira o cabo e a energia, e clique em Conectar impressora USB.", true); return Promise.resolve(false) }
-      try { var bytes = escpos(reciboImagem(p, $("papel").value === "58" ? 384 : 576)) } catch (e) { usbMsg("Não consegui montar o comprovante: " + e.message, true); return Promise.resolve(false) }
+      try { var bytes = bytesRecibo(p) } catch (e) { usbMsg("Não consegui montar o comprovante: " + e.message, true); return Promise.resolve(false) }
       return usbEnviar(bytes).then(function () { usbMsg("", false); return true }, function (e) { usbMsg(usbErroTxt(e) + " O pedido #" + p.numero + " não foi impresso.", true); return false });
     }
     /* pedidos recentes que ficaram sem imprimir (impressora desligada, por exemplo) saem quando ela volta */
@@ -277,6 +339,7 @@
     }
     function imprimir(p) {
       if ($("modoImp").value === "usb") return imprimirUSB(p);
+      if ($("modoImp").value === "local") return imprimirLocal(p);
       return new Promise(function (ok) {
         var r = $("recibo"), w = $("papel").value;
         document.documentElement.style.setProperty("--papel", w + "mm");
@@ -465,8 +528,11 @@
     $("voz").checked = pref("voz") !== "0";
     $("voz").onchange = function () { pref("voz", this.checked ? "1" : "0") };
     escolherVoz(); if (window.speechSynthesis) speechSynthesis.onvoiceschanged = escolherVoz;
-    $("modoImp").value = pref("modoImp") === "usb" ? "usb" : "windows";
-    $("modoImp").onchange = function () { pref("modoImp", this.value); desenharUSB(); if (this.value === "usb") usbIniciar() };
+    $("modoImp").value = /^(usb|local)$/.test(pref("modoImp")) ? pref("modoImp") : "windows";
+    $("modoImp").onchange = function () { pref("modoImp", this.value); usbMsg("", false); desenharUSB(); if (this.value === "usb") usbIniciar(); if (this.value === "local") localStatus() };
+    $("formato").value = pref("formato") === "texto" ? "texto" : "imagem";
+    $("formato").onchange = function () { pref("formato", this.value) };
+    localStatus(); setInterval(localStatus, 15000);
     $("usbBtn").onclick = usbConectar;
     if (navigator.usb) {
       navigator.usb.addEventListener("disconnect", function (e) { if (USB.dev && e.device === USB.dev) { USB.dev = null; desenharUSB() } });

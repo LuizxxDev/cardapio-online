@@ -37,6 +37,29 @@ O comprovante termina com o que falta fazer: **RECEBER R$ X NA ENTREGA** (ou **N
 6. Para abrir o painel junto com o Windows: tecle `Win + R`, digite `shell:startup` e copie o atalho para essa pasta.
 7. Em **Configurações > Energia**, deixe o computador **nunca suspender** durante o expediente.
 
+### Impressão pelo programa (impressora "Generic / Text Only")
+
+Use quando a impressora só funciona com o driver **Generic / Text Only** do Windows, como a **Goldensky POS80** em computador com processador **ARM** (é assim que o iFood imprime). O navegador não consegue mandar o comprovante direto para esse driver: ele converte a página e sai cheio de símbolos (`[Content_Types].xml`, `PK`...). Por isso, um programa pequeno fica aberto no computador, recebe o comprovante pronto do painel e entrega à impressora sem conversão.
+
+**Uma vez, no computador da loja:**
+
+1. **Instale a impressora com o driver Generic / Text Only** (se ainda não estiver, como no iFood): **Configurações > Bluetooth e dispositivos > Impressoras e scanners > Adicionar dispositivo > Adicionar manualmente > Adicionar uma impressora local ou de rede com configurações manuais**. Em **Usar uma porta existente**, escolha **USB001 (Porta de impressora virtual para USB)**. Em **Fabricante**, **Generic**; em **Impressoras**, **Generic / Text Only**. Dê o nome **POS80**.
+2. **Baixe o programa** em https://fabi-burguer.vercel.app/impressora/fabi-impressora.ps1 e salve em `C:\PainelFabi\fabi-impressora.ps1` (crie a pasta se precisar).
+3. **Crie o atalho do programa**: botão direito na área de trabalho > **Novo > Atalho**, com este destino, em uma linha só, e o nome **Fabi Burguer - impressão**:
+   ```
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File "C:\PainelFabi\fabi-impressora.ps1"
+   ```
+4. Abra o atalho. Abre uma janela azul escrita **Impressora: POS80**. Deixe aberta (pode minimizar). Se tiver mais de uma impressora Text Only, acrescente `-Impressora "POS80"` no fim do destino.
+5. Para abrir junto com o Windows, copie esse atalho também para a pasta `shell:startup` (tecle `Win + R` e digite `shell:startup`).
+
+**No painel:**
+
+1. Em **Impressora**, escolha **Programa de impressão (Text Only)**. Deve aparecer, em verde, **Programa conectado · POS80**.
+2. Na primeira vez, o Edge pergunta se o site pode **acessar apps e serviços neste dispositivo**: clique em **Permitir**. Se clicar em Bloquear sem querer, o painel avisa; clique no ícone de informações do site (no alto da janela) e mude para Permitir.
+3. Em **Formato**, deixe **Imagem (acentos e QR)** e clique em **Imprimir teste**. Se sair um comprovante bonito, pronto. Se sair símbolos ou nada, escolha **Só texto**: sai sem acentos e sem o QR da localização, mas funciona em qualquer impressora térmica.
+
+Se o programa estiver fechado quando chegar um pedido, aparece uma faixa vermelha, a voz avisa e o pedido fica **Aguardando impressão**: ao abrir o programa, ele sai sozinho em até 15 segundos. O programa só aceita pedidos do painel da Fabi Burguer e só escuta o próprio computador.
+
 ### Impressão por USB direto (sem driver)
 
 Use quando o driver da impressora não funciona no computador. Por exemplo, a **Goldensky** não tem driver para Windows em processador **ARM**: sem ele, o comprovante sai cheio de símbolos (`[Content_Types].xml`, `PK`...). Nesse modo, o painel desenha o comprovante como imagem e manda direto pelo cabo USB, nos comandos ESC/POS que as impressoras térmicas entendem. Funciona no **Edge** e no **Chrome**.
