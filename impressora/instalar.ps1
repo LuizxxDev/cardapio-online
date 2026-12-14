@@ -28,20 +28,52 @@ New-Item -ItemType Directory -Force $pasta | Out-Null
 
 # 1. impressora com o driver Generic / Text Only (o mesmo que o iFood usa)
 $DRV = "Generic / Text Only"
+$TXT = 'Generic / Text Only|Text Only|Somente texto|Somente Texto'
 $nomeImp = $null
+function Get-DriverTextOnly {
+  # 1) ja instalado (o nome pode variar com o idioma do Windows)
+  $d = Get-PrinterDriver -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $TXT } | Select-Object -First 1
+  if ($d) { return $d.Name }
+  # 2) pelo nome, do repositorio do Windows
+  try { Add-PrinterDriver -Name $DRV -ErrorAction Stop; return $DRV } catch { Write-Host "   driver nao esta no repositorio padrao, procurando nos arquivos do Windows..." }
+  # 3) procura o .inf que traz o driver (ntprint.inf e parecidos) e instala a partir dele
+  $infs = @(Get-ChildItem "$env:windir\INF\*.inf", "$env:windir\System32\DriverStore\FileRepository\*\*.inf" -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^(ntprint|prn)' } | Select-String -Pattern '"Generic / Text Only"' -SimpleMatch -List -ErrorAction SilentlyContinue | ForEach-Object { $_.Path })
+  foreach ($inf in $infs) {
+    try { Add-PrinterDriver -Name $DRV -InfPath $inf -ErrorAction Stop; Write-Host "   instalado de $inf"; return $DRV } catch { }
+    try { pnputil /add-driver "$inf" | Out-Null; Add-PrinterDriver -Name $DRV -ErrorAction Stop; Write-Host "   instalado de $inf (pnputil)"; return $DRV } catch { }
+  }
+  return $null
+}
 if ($teste) { Write-Passo "Impressora (pulado no teste)" } else {
   Write-Passo "Impressora Generic / Text Only"
-  if (-not (Get-PrinterDriver -Name $DRV -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $DRV; Write-Ok "driver $DRV instalado" }
-  $imp = Get-Printer | Where-Object { $_.DriverName -eq $DRV -and $_.PortName -like "USB*" } | Select-Object -First 1
-  if ($imp) { Write-Ok "ja existia: '$($imp.Name)' na porta $($imp.PortName)" }
+  Write-Host "   impressoras deste computador:"
+  Get-Printer | ForEach-Object { Write-Host ("     - " + $_.Name + "  |  driver: " + $_.DriverName + "  |  porta: " + $_.PortName) }
+  $portas = @(Get-PrinterPort | Where-Object { $_.Name -like "USB*" } | Sort-Object Name)
+  Write-Host ("   portas USB de impressora: " + $(if ($portas.Count) { ($portas | ForEach-Object { $_.Name + " (" + $_.Description + ")" }) -join ", " } else { "nenhuma" }))
+
+  # a impressora que o iFood usava, se ainda existir
+  $imp = Get-Printer | Where-Object { $_.DriverName -match $TXT } | Sort-Object @{ e = { $_.PortName -notlike "USB*" } } | Select-Object -First 1
+  if ($imp) { Write-Ok "usando a impressora Text Only que ja existia: '$($imp.Name)' na porta $($imp.PortName)" }
   else {
-    $portas = @(Get-PrinterPort | Where-Object { $_.Name -like "USB*" } | Sort-Object Name)
     if (-not $portas.Count) { throw "Nao encontrei a porta USB da impressora. Ligue a Goldensky no USB, espere 10 segundos e rode o comando de novo." }
-    if ($portas.Count -gt 1) { Write-Aviso ("ha mais de uma porta USB de impressora (" + (($portas | ForEach-Object { $_.Name }) -join ", ") + "); usando " + $portas[-1].Name) }
+    if ($portas.Count -gt 1) { Write-Aviso ("ha mais de uma porta USB de impressora; usando " + $portas[-1].Name) }
+    $drv = Get-DriverTextOnly
+    $raw = $false
+    if (-not $drv) {
+      # sem o Text Only: qualquer driver serve, porque o programa manda o comprovante em modo RAW, que passa direto para a porta USB
+      # drivers da versao 3 entregam o RAW sem mexer (testado); os da versao 4 podem descartar, ficam por ultimo
+      $todos = @(Get-PrinterDriver -ErrorAction SilentlyContinue)
+      $drv = @("Microsoft enhanced Point and Print compatibility driver", "Microsoft Shared Fax Driver") | Where-Object { $n = $_; $todos | Where-Object { $_.Name -eq $n } } | Select-Object -First 1
+      if (-not $drv) { $drv = $todos | Where-Object { $_.MajorVersion -eq 3 } | Select-Object -First 1 -ExpandProperty Name }
+      if (-not $drv) { $drv = $todos | Select-Object -First 1 -ExpandProperty Name }
+      if (-not $drv) { throw "Nao achei nenhum driver de impressora para usar. Mande uma foto desta tela." }
+      $raw = $true; Write-Aviso "o Windows deste computador nao tem o driver Text Only; usando '$drv' so como passagem (modo RAW)"
+    }
     $nome = "POS80"; $i = 2; while (Get-Printer -Name $nome -ErrorAction SilentlyContinue) { $nome = "POS80 ($i)"; $i++ }
-    Add-Printer -Name $nome -DriverName $DRV -PortName $portas[-1].Name
+    Add-Printer -Name $nome -DriverName $drv -PortName $portas[-1].Name
     $imp = Get-Printer -Name $nome
-    Write-Ok "criada: '$($imp.Name)' na porta $($imp.PortName)"
+    Write-Ok "criada: '$($imp.Name)' com o driver '$drv' na porta $($imp.PortName)"
   }
   $nomeImp = $imp.Name
 
