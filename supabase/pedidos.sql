@@ -182,7 +182,23 @@ create trigger ajustar_loja
   before update on public.loja
   for each row execute function public.ajustar_loja();
 
--- 8. Depois de rodar este arquivo --------------------------------------------
+-- 8. Pix pelo Mercado Pago ----------------------------------------------------
+-- O pedido em Pix é criado só pela função "pix" (servidor), que recalcula o valor e gera a cobrança.
+-- O painel só imprime quando pix_status = 'pago'. Dinheiro e cartão continuam como antes.
+alter table public.pedidos add column if not exists pix_status text check (pix_status in ('pendente', 'pago', 'expirado', 'cancelado'));
+alter table public.pedidos add column if not exists mp_id      text;
+alter table public.pedidos add column if not exists pix_expira timestamptz;
+alter table public.pedidos add column if not exists pago_em    timestamptz;
+alter table public.pedidos add column if not exists acesso     uuid;
+create index if not exists pedidos_pix_pago_idx on public.pedidos (pago_em desc) where pix_status = 'pago';
+
+-- o site (anon) não cria pedido em Pix direto no banco: Pix passa sempre pela função
+drop policy if exists "site cria pedido" on public.pedidos;
+create policy "site cria pedido" on public.pedidos
+  for insert to anon
+  with check (impresso_em is null and pagamento <> 'Pix');
+
+-- 9. Depois de rodar este arquivo --------------------------------------------
 -- a) Authentication > Users > Add user: crie o login da loja (e-mail e senha forte).
 -- b) Authentication > Sign In / Providers: desligue "Allow new users to sign up".
 -- c) Rode a linha abaixo trocando o e-mail pelo do login criado:

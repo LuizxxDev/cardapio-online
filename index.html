@@ -54,6 +54,7 @@
       pixCidade: "Belem",          // cidade do recebedor no Pix copia e cola (até 15 letras)
       maisPedidos: ["Combo Casal", "Casal Premium", "Black Angus"], // nomes de itens para destacar
       indisponiveis: [],           // itens esgotados: aparecem como "Esgotado" e não podem ser pedidos. Ex.: ["X Dog","Suco de Frutas"]
+      pixOnline: true,             // true = Pix cobrado pelo Mercado Pago (função "pix" no Supabase); o pedido só vai para a cozinha depois de pago
       pausado: false,              // true = pausa os pedidos agora (ex.: cozinha lotada), mesmo dentro do horário
       link: "https://fabi-burguer.vercel.app/" // endereço final do cardápio (usado no QR code)
     };
@@ -172,56 +173,65 @@
       class="sheet flex max-h-[92%] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-stone-950 ring-1 ring-white/10 sm:rounded-2xl">
     </div>
   </div>
+  <!-- CARDÁPIO: nome, descrição e preço de cada item. Edite aqui (formato JSON: aspas duplas, sem vírgula sobrando).
+       O servidor do Pix lê estes mesmos preços para conferir o valor cobrado. -->
+  <script type="application/json" id="menu-dados">
+  [
+    {"c": "Tradicionais", "items": [
+      ["Hambúrguer", "Pão, carne, molho da casa, alface, tomate e repolho", 15],
+      ["X Burguer", "Pão, carne, queijo, molho da casa, alface, tomate e repolho", 16],
+      ["X Egg Burguer", "Pão, carne, ovo, queijo, molho da casa, alface, tomate e repolho", 17],
+      ["X Calabresa", "Pão, carne, queijo, calabresa, molho da casa, alface, tomate e repolho", 18],
+      ["X Egg Calabresa", "Pão, carne, ovo, queijo, calabresa, molho da casa, alface, tomate e repolho", 19],
+      ["X Bacon", "Pão, carne, queijo, bacon, molho da casa, alface, tomate e repolho", 20],
+      ["X Egg Bacon", "Pão, carne, ovo, queijo, bacon, molho da casa, alface, tomate e repolho", 21],
+      ["X Tudo da Casa", "Pão, carne, ovo, queijo, bacon, calabresa, presunto, frango, salsicha, molho da casa, alface, tomate e repolho", 25],
+      ["X Dog", "Pão, carne, salsicha, queijo, ovo, molho da casa, alface, tomate e repolho", 15]
+    ]},
+    {"c": "Especiais", "items": [
+      ["X Cheddar", "Pão, 2 carnes 90g, molho cheddar, queijo, bacon, cebola caramelizada, molho da casa, alface, tomate e repolho. Acompanha batata chips", 25],
+      ["X Bacon Duplo", "Pão, 2 carnes 90g, 2 queijos, 2 bacon, molho da casa, alface, tomate e repolho. Acompanha batata chips", 28],
+      ["Black Angus", "Pão, carne 90g, queijo, cebola caramelizada, anel de cebola, redução de costela, molho da casa, alface, tomate e repolho. Acompanha batata chips", 26],
+      ["Big Calabresa", "Pão, 2x carne 90g, queijo, 2x calabresa, molho da casa, alface, tomate e repolho. Acompanha batata chips", 24]
+    ]},
+    {"c": "Frango & Cia", "items": [
+      ["KFC da Casa", "Pão, frango empanado, queijo, presunto, creme 4 queijos, alface, tomate e repolho", 23],
+      ["Franbacon", "Pão, frango, ovo, queijo, bacon, molho da casa, alface, tomate e repolho", 19],
+      ["X Frango", "Pão, frango, queijo, presunto, molho da casa, alface, tomate e repolho", 16]
+    ]},
+    {"c": "Adicionais", "items": [
+      ["Carne 90g", "", 7],
+      ["Bacon", "", 5],
+      ["Calabresa", "", 4],
+      ["Queijo", "", 3],
+      ["Frango", "", 5],
+      ["Ovo", "", 2]
+    ]},
+    {"c": "Porções", "items": [
+      ["Batata Chips", "", 10],
+      ["Batata Palito", "", 10],
+      ["Batata com Cheddar", "", 16],
+      ["Batata com Calabresa", "", 17],
+      ["Batata com Cheddar e Bacon", "", 20],
+      ["Batata com Nuggets", "", 23]
+    ]},
+    {"c": "Combos", "items": [
+      ["Rústico", "X-Bacon Cheddar Crocante + batata rústica 150g + refrigerante lata", 37],
+      ["Super Combo", "X-Burguer + batata frita 250g + refrigerante lata", 30],
+      ["Combo Família", "X-Burguer + X Calabresa + X Bacon + batata frita 250g + Guaraná 1L", 70],
+      ["Casal Premium", "X-Bacon + X Calabresa + batata frita 250g + Guaraná 1L", 55],
+      ["Combo Casal", "X Calabresa + X Bacon + Guaraná 1L", 45]
+    ]},
+    {"c": "Bebidas", "items": [
+      ["Coca Cola 1L", "", 10],
+      ["Guaraná 1L", "", 10],
+      ["Refrigerante Lata", "", 6],
+      ["Suco de Frutas", "", 6]
+    ]}
+  ]
+  </script>
   <script>
-    var MENU = [
-      {
-        c: "Tradicionais", items: [
-          ["Hambúrguer", "Pão, carne, molho da casa, alface, tomate e repolho", 15],
-          ["X Burguer", "Pão, carne, queijo, molho da casa, alface, tomate e repolho", 16],
-          ["X Egg Burguer", "Pão, carne, ovo, queijo, molho da casa, alface, tomate e repolho", 17],
-          ["X Calabresa", "Pão, carne, queijo, calabresa, molho da casa, alface, tomate e repolho", 18],
-          ["X Egg Calabresa", "Pão, carne, ovo, queijo, calabresa, molho da casa, alface, tomate e repolho", 19],
-          ["X Bacon", "Pão, carne, queijo, bacon, molho da casa, alface, tomate e repolho", 20],
-          ["X Egg Bacon", "Pão, carne, ovo, queijo, bacon, molho da casa, alface, tomate e repolho", 21],
-          ["X Tudo da Casa", "Pão, carne, ovo, queijo, bacon, calabresa, presunto, frango, salsicha, molho da casa, alface, tomate e repolho", 25],
-          ["X Dog", "Pão, carne, salsicha, queijo, ovo, molho da casa, alface, tomate e repolho", 15]]
-      },
-      {
-        c: "Especiais", items: [
-          ["X Cheddar", "Pão, 2 carnes 90g, molho cheddar, queijo, bacon, cebola caramelizada, molho da casa, alface, tomate e repolho. Acompanha batata chips", 25],
-          ["X Bacon Duplo", "Pão, 2 carnes 90g, 2 queijos, 2 bacon, molho da casa, alface, tomate e repolho. Acompanha batata chips", 28],
-          ["Black Angus", "Pão, carne 90g, queijo, cebola caramelizada, anel de cebola, redução de costela, molho da casa, alface, tomate e repolho. Acompanha batata chips", 26],
-          ["Big Calabresa", "Pão, 2x carne 90g, queijo, 2x calabresa, molho da casa, alface, tomate e repolho. Acompanha batata chips", 24]]
-      },
-      {
-        c: "Frango & Cia", items: [
-          ["KFC da Casa", "Pão, frango empanado, queijo, presunto, creme 4 queijos, alface, tomate e repolho", 23],
-          ["Franbacon", "Pão, frango, ovo, queijo, bacon, molho da casa, alface, tomate e repolho", 19],
-          ["X Frango", "Pão, frango, queijo, presunto, molho da casa, alface, tomate e repolho", 16]]
-      },
-      {
-        c: "Adicionais", items: [
-          ["Carne 90g", "", 7], ["Bacon", "", 5], ["Calabresa", "", 4], ["Queijo", "", 3], ["Frango", "", 5], ["Ovo", "", 2]]
-      },
-      {
-        c: "Porções", items: [
-          ["Batata Chips", "", 10], ["Batata Palito", "", 10], ["Batata com Cheddar", "", 16],
-          ["Batata com Calabresa", "", 17], ["Batata com Cheddar e Bacon", "", 20], ["Batata com Nuggets", "", 23]]
-      },
-      {
-        c: "Combos", items: [
-          ["Rústico", "X-Bacon Cheddar Crocante + batata rústica 150g + refrigerante lata", 37],
-          ["Super Combo", "X-Burguer + batata frita 250g + refrigerante lata", 30],
-          ["Combo Família", "X-Burguer + X Calabresa + X Bacon + batata frita 250g + Guaraná 1L", 70],
-          ["Casal Premium", "X-Bacon + X Calabresa + batata frita 250g + Guaraná 1L", 55],
-          ["Combo Casal", "X Calabresa + X Bacon + Guaraná 1L", 45]]
-      },
-      {
-        c: "Bebidas", items: [
-          ["Coca Cola 1L", "", 10], ["Guaraná 1L", "", 10],
-          ["Refrigerante Lata", "", 6], ["Suco de Frutas", "", 6]]
-      }
-    ];
+    var MENU = JSON.parse(document.getElementById("menu-dados").textContent);
     /* ========================================= */
 
     /* Fotos dos lanches: cole uma imagem (data:image/... em base64). Hospedagens externas são bloqueadas. */
@@ -618,7 +628,7 @@
       var po = "";["Pix", "Cartão de crédito", "Cartão de débito", "Dinheiro"].forEach(function (p) {
         po += '<label class="' + C.opt + '"><input type="radio" name="pay" value="' + p + '"' + (pay === p ? ' checked' : '') + ' onchange="setPay(this.value)">' + ic(PAYI[p][0], "h-5 w-5 " + PAYI[p][1]) + p + '</label>'
       });
-      h += sec("Forma de pagamento", '<div class="mt-3 grid grid-cols-2 gap-2">' + po + '</div>' + (CFG.pix ? '<div id="pixBox" class="' + (pay === "Pix" ? '' : 'hidden') + ' mt-3 rounded-xl bg-stone-800 p-3 ring-1 ring-white/10"><p class="flex items-start gap-2 text-sm text-stone-300">' + ic("pix", "mt-0.5 h-4 w-4 text-[#32BCAD]") + '<span>Ao enviar o pedido, mostramos o <b class="text-white">Pix copia e cola</b> e o QR code já com o valor certo.</span></p></div>' : '') + '<div id="trocoBox" class="' + (pay === "Dinheiro" ? '' : 'hidden') + '"><div class="' + C.lab + '">Vai pagar com quanto?</div><div role="radiogroup" aria-label="Troco" class="mt-1 grid grid-cols-2 gap-2">'
+      h += sec("Forma de pagamento", '<div class="mt-3 grid grid-cols-2 gap-2">' + po + '</div>' + (CFG.pix ? '<div id="pixBox" class="' + (pay === "Pix" ? '' : 'hidden') + ' mt-3 rounded-xl bg-stone-800 p-3 ring-1 ring-white/10"><p class="flex items-start gap-2 text-sm text-stone-300">' + ic("pix", "mt-0.5 h-4 w-4 text-[#32BCAD]") + '<span>' + (pixMP() ? 'Ao continuar, geramos o Pix pelo <b class="text-white">Mercado Pago</b> com o valor certo. O pedido vai para a cozinha assim que o pagamento for confirmado.' : 'Ao enviar o pedido, mostramos o <b class="text-white">Pix copia e cola</b> e o QR code já com o valor certo.') + '</span></p></div>' : '') + '<div id="trocoBox" class="' + (pay === "Dinheiro" ? '' : 'hidden') + '"><div class="' + C.lab + '">Vai pagar com quanto?</div><div role="radiogroup" aria-label="Troco" class="mt-1 grid grid-cols-2 gap-2">'
         + trocoOps().map(function (o) { return '<label class="' + C.opt + '"><input type="radio" name="tr" value="' + o[0] + '"' + (trocoSel === o[0] ? ' checked' : '') + ' onchange="setTroco(this.value)">' + o[1] + '</label>' }).join("") + '</div>'
         + '<div id="trocoVal" class="' + (trocoSel === "outro" ? '' : 'hidden') + '">' + f("trocoPara", "Troco para quantos reais?", "text", 'inputmode="numeric" placeholder="Ex.: 50" oninput="mask(this,3)"') + '</div></div>');
       var t = function (a, b, c) { return '<div class="flex justify-between py-1 ' + (c || "text-stone-300") + '"><span>' + a + '</span><span>' + b + '</span></div>' };
@@ -731,7 +741,8 @@
         itens += "• " + l.q + "x " + all[l.id].n + (ex.length ? " (+ " + ex.join(", ") + ")" : "") + " – " + R(unit(l) * l.q) + "\n" + (l.obs ? "   Obs: " + l.obs + "\n" : "")
       });
       var end = ent ? v("rua") + ", " + v("num") + " – " + v("bai") + (v("ref") ? " (" + v("ref") + ")" : "") : "";
-      var pg = pay; if (pay === "Dinheiro") pg += troco === "sim" ? " – troco para " + R(tp) + " (levar " + R(tp - tot) + ")" : " – não precisa de troco";
+      if (pixMP() && pay === "Pix" && fee() === null) { e.textContent = "Para pagar com Pix pelo site, a taxa de entrega precisa estar calculada. Toque em Usar minha localização atual ou escolha outra forma de pagamento."; return }
+      var pg = pay; if (pixMP() && pay === "Pix") pg = "Pix – pago pelo site (Mercado Pago)"; else if (pay === "Dinheiro") pg += troco === "sim" ? " – troco para " + R(tp) + " (levar " + R(tp - tot) + ")" : " – não precisa de troco";
       var m1 = (TESTE ? "🧪 *PEDIDO DE TESTE – NÃO PREPARAR*\n\n" : "") + "🍔 *NOVO PEDIDO #" + id + " – Fabi Burguer*\n\n👤 " + v("nome") + "\n📞 " + v("tel") + "\n\n*Itens:*\n" + itens
         + (v("obs") ? "\n📝 Obs: " + v("obs") + "\n" : "") + "\nSubtotal: " + R(sub()) + "\n" + (ent ? "Entrega" + (dist() !== null ? " (" + kmTxt() + (fee() !== 0 ? (rota !== null ? " pelas ruas" : " estimado") : "") + ")" : bairroSel ? " (" + bairroSel + ")" : "") : "Retirada no balcão") + ": " + (fee() === null ? "a confirmar (cliente sem localização)" : fee() === 0 ? "Grátis" : R(fee())) + "\n*" + (fee() === null ? "Total sem entrega" : "Total") + ": " + R(tot) + "*\n\n💳 Pagamento: " + pg
         + "\n\n" + (ent ? "📍 Endereço: " + end + gps : "🏪 *RETIRADA NO BALCÃO*");
@@ -739,15 +750,17 @@
         + "\n\n💳 " + pg + "\n💰 Valor a receber: " + (pay === "Dinheiro" || pay.indexOf("Cartão") === 0 ? R(tot) : "Pago via Pix – confirmar com a loja");
       var u1 = "https://wa.me/" + CFG.loja + "?text=" + encodeURIComponent(m1); lastOrder = { id: id, m2: m2, ent: ent, pay: pay, u1: u1, tot: tot, pend: fee() === null, pix: CFG.pix && pay === "Pix" && fee() !== null ? pixCode(tot, "FB" + id) : "" };
       var sv = ST("cli") || {}; sv.nome = v("nome"); sv.tel = v("tel"); sv.tipo = tipo; if (ent) { sv.rua = v("rua"); sv.num = v("num"); sv.bai = v("bai"); sv.ref = v("ref"); sv.bairro = bairroSel } ST("cli", sv);
-      window.open(u1, "_blank", "noopener");
-      registrarPedido({
+      var dados = {
         numero: id, teste: TESTE, tipo: ent ? "entrega" : "retirada", nome: v("nome"), telefone: v("tel"),
         endereco: ent ? v("rua") + ", " + v("num") + " – " + v("bai") : null, referencia: ent && v("ref") ? v("ref") : null,
         mapa: loc ? "https://www.google.com/maps?q=" + loc.lat.toFixed(6) + "," + loc.lng.toFixed(6) : null,
         itens: cart.map(function (l) { return { q: l.q, n: all[l.id].n, ad: exList(l), obs: l.obs || "", t: +(unit(l) * l.q).toFixed(2) } }),
         observacao: v("obs") || null, subtotal: +sub().toFixed(2), taxa: fee() === null ? null : +fee().toFixed(2), total: +tot.toFixed(2),
         pagamento: pay, troco_para: pay === "Dinheiro" && troco === "sim" ? tp : null
-      });
+      };
+      if (pixMP() && pay === "Pix") { lastOrder.dados = dados; pagarPix(); return }
+      window.open(u1, "_blank", "noopener");
+      registrarPedido(dados);
       doneScreen();
     }
     /* grava o pedido no banco da loja para o painel imprimir; se falhar, o pedido segue só pelo WhatsApp */
@@ -767,7 +780,58 @@
         .then(function (d) { if (!d || !d[0]) return; LOJA = { modo: d[0].modo, ate: d[0].ate }; try { localStorage.setItem("fb_loja", JSON.stringify({ v: LOJA, t: Date.now() })) } catch (e) { } drawStatus() })
         .catch(function () { });
     }
+    /* ---- Pix pelo Mercado Pago: a função "pix" no Supabase recalcula o valor, gera a cobrança e confirma o pagamento ---- */
+    function pixMP() { return !!(CFG.pixOnline && window.PEDIDOS && PEDIDOS.url && PEDIDOS.chave && window.fetch) }
+    function fnPix(rota, init) {
+      var c = window.PEDIDOS || {}, h = { apikey: c.chave, "Content-Type": "application/json" };
+      if (!c.url) return Promise.reject(new Error("Pix pelo site indisponível no momento."));
+      return fetch(c.url.replace(/\/$/, "") + "/functions/v1/pix" + rota, Object.assign({ headers: h, cache: "no-store" }, init || {}))
+        .then(function (r) { return r.json().catch(function () { return {} }).then(function (d) { if (!r.ok) throw new Error(d.erro || "Falha ao falar com o servidor."); return d }) });
+    }
+    function salvarPix() { if (lastOrder && lastOrder.mp) ST("pix", { t: Date.now(), o: lastOrder }); else ST("pix", null) }
+    function pagarPix() {
+      var o = lastOrder; o.mp = null; o.pixErro = ""; o.gerando = true; doneScreen();
+      fnPix("", { method: "POST", body: JSON.stringify(o.dados) }).then(function (d) {
+        o.gerando = false; o.mp = { id: d.id, acesso: d.acesso, qr: d.qr, qr64: d.qr64, expira: d.expira, status: "pendente" };
+        if (d.numero !== o.id) { o.u1 = o.u1.replace("%23" + o.id, "%23" + d.numero); o.m2 = o.m2.replace("#" + o.id, "#" + d.numero); o.id = d.numero }
+        o.tot = d.total; salvarPix(); if (lastOrder === o) { doneScreen(); vigiarPix() }
+      }).catch(function (e) { o.gerando = false; o.pixErro = e.message || "Não foi possível gerar o Pix agora."; if (lastOrder === o) doneScreen() });
+    }
+    function vigiarPix() {
+      clearTimeout(vigiarPix.t); var o = lastOrder;
+      if (!o || !o.mp || o.mp.status !== "pendente") return;
+      fnPix("/status?id=" + o.mp.id + "&acesso=" + o.mp.acesso).then(function (d) {
+        if (lastOrder !== o || !d.status || d.status === o.mp.status) return;
+        o.mp.status = d.status;
+        if (d.status === "pago") { ST("pix", null); cart = []; bar(); drawMenu(); drawDest(); toast("Pagamento confirmado!") } else salvarPix();
+        if ($("pixmp")) doneScreen();
+      }).catch(function () { }).then(function () { if (lastOrder === o && o.mp && o.mp.status === "pendente") vigiarPix.t = setTimeout(vigiarPix, document.hidden ? 15000 : 4000) });
+    }
+    function pixMPBox() {
+      var o = lastOrder, m = o.mp;
+      if (o.gerando) return '<div id="pixmp" class="mt-6 text-center" role="status"><span class="mx-auto block h-10 w-10 animate-spin rounded-full border-4 border-white/20 border-t-[#32BCAD] motion-reduce:animate-none"></span><p class="mt-3 font-bold">Gerando o Pix…</p></div>';
+      if (o.pixErro) return '<div id="pixmp" role="alert" class="mt-5 rounded-2xl bg-rose-500/10 p-4 text-left ring-1 ring-rose-500/40"><p class="font-extrabold text-rose-300">' + esc(o.pixErro) + '</p><button type="button" class="' + C.send + '" onclick="pagarPix()">Tentar de novo</button></div>';
+      if (!m) return "";
+      if (m.status === "pago") return '<div id="pixmp" role="status" class="mt-5 rounded-2xl bg-green-500/10 p-5 ring-2 ring-green-500"><span class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-green-500 text-black">' + ic("ok", "h-8 w-8") + '</span><p class="mt-3 font-display text-2xl font-extrabold">Pagamento confirmado</p><p class="mt-1 text-stone-300">O pedido #' + o.id + ' já foi para a cozinha.</p></div>';
+      if (m.status !== "pendente") return '<div id="pixmp" role="alert" class="mt-5 rounded-2xl bg-stone-900 p-4 text-left ring-1 ring-white/10"><p class="font-extrabold">' + (m.status === "expirado" ? "O Pix expirou sem pagamento." : "O pagamento não foi concluído.") + '</p><p class="mt-1 text-sm text-stone-300">O pedido não foi para a cozinha. Gere um novo Pix ou volte e escolha outra forma de pagamento.</p><button type="button" class="' + C.send + '" onclick="pagarPix()">Gerar novo Pix</button></div>';
+      var ate = new Date(m.expira).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Belem" });
+      return '<div id="pixmp" class="mt-5 rounded-2xl bg-stone-900 p-4 text-left ring-1 ring-white/10"><p class="flex items-center gap-2 font-extrabold">' + ic("pix", "h-5 w-5 text-[#32BCAD]") + 'Pague com Pix · <span class="num">' + R(o.tot) + '</span></p>'
+        + '<p class="mt-1 text-sm text-stone-400">Copie o código e cole em <b class="text-stone-200">Pix copia e cola</b> no app do seu banco. Válido até ' + ate + '.</p>'
+        + '<button type="button" class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#32BCAD] py-4 text-base font-extrabold text-stone-950 transition hover:brightness-110 active:scale-[.97]" onclick="copyTxt(lastOrder.mp.qr,this)">' + ic("copy") + 'Copiar código Pix</button>'
+        + (/^[A-Za-z0-9+\/=]+$/.test(m.qr64 || "") ? '<img src="data:image/png;base64,' + m.qr64 + '" width="200" height="200" alt="QR code do Pix no valor de ' + R(o.tot) + '" class="mx-auto mt-4 rounded-xl bg-white p-2">' : '')
+        + '<p role="status" class="mt-4 flex items-center justify-center gap-2 text-sm font-bold text-amber-300"><span class="h-4 w-4 animate-spin rounded-full border-2 border-amber-300/30 border-t-amber-300 motion-reduce:animate-none"></span>Aguardando o pagamento…</p>'
+        + '<p class="mt-2 text-center text-xs text-stone-400">Pode deixar esta tela aberta: a confirmação aparece aqui sozinha. Pagamento processado pelo Mercado Pago.</p></div>';
+    }
     function doneScreen() {
+      if (lastOrder && lastOrder.dados) {
+        var m = lastOrder.mp, pago = m && m.status === "pago";
+        $("panel").innerHTML = hd(pago ? "Pedido pago" : "Pagamento do pedido", "closeCart()") + '<div class="' + C.pb + ' text-center"><h3 class="mt-6 font-display text-2xl font-extrabold">Pedido #' + lastOrder.id + '</h3>'
+          + pixMPBox()
+          + (pago ? '<p class="mt-4 text-sm text-stone-300">Se quiser, avise a loja pelo WhatsApp com o resumo do pedido.</p><a class="' + C.send + '" href="' + lastOrder.u1 + '" target="_blank" rel="noopener">' + ic("wa", "h-6 w-6") + 'Avisar a loja no WhatsApp</a>'
+            + '<button class="mt-3 w-full rounded-xl bg-stone-800 py-3 font-extrabold" onclick="newOrder()">Fazer novo pedido</button>'
+            : '<button class="mt-5 w-full rounded-xl bg-stone-800 py-3 font-extrabold" onclick="refazer()">Voltar e alterar este pedido</button>') + '</div>';
+        return;
+      }
       $("panel").innerHTML = hd("Falta só um passo", "closeCart()") + '<div class="' + C.pb + ' text-center"><h3 class="mt-6 font-display text-2xl font-extrabold">Pedido #' + lastOrder.id + ' montado</h3>'
         + '<p class="mt-3 text-stone-300">Abrimos o WhatsApp com seu pedido. <b class="text-white">Toque em enviar na conversa</b> para a Fabi Burguer receber. Sem esse envio, a loja não recebe o pedido. Se o WhatsApp não abriu, use o botão abaixo.</p>'
         + pixBox() + '<a class="' + C.send + '" href="' + lastOrder.u1 + '" target="_blank" rel="noopener">' + ic("wa", "h-6 w-6") + 'Abrir o WhatsApp com o pedido</a>'
@@ -777,11 +841,12 @@
       pixQR();
     }
     function sendCourier() { window.open("https://wa.me/" + CFG.entregador + "?text=" + encodeURIComponent(lastOrder.m2), "_blank", "noopener") }
-    function refazer() { lastOrder = null; drawCart(); focus1("panel") }
-    function newOrder() { draft = {}; lastOrder = null; cart = []; loc = null; rota = null; drawMenu(); drawDest(); bar(); closeCart() }
+    function refazer() { clearTimeout(vigiarPix.t); ST("pix", null); lastOrder = null; drawCart(); focus1("panel") }
+    function newOrder() { clearTimeout(vigiarPix.t); ST("pix", null); draft = {}; lastOrder = null; cart = []; loc = null; rota = null; drawMenu(); drawDest(); bar(); closeCart() }
     (function () {
       try { localStorage.removeItem("fb_cart") } catch (e) { } // formato antigo, sem o nome do item
       var c = ST("cart2"); if (Array.isArray(c)) cart = c.filter(function (l) { if (!l || !all[l.id] || all[l.id].n !== l.n || off(all[l.id]) || !(l.q > 0)) return false; delete l.n; l.ad = l.ad || {}; for (var k in l.ad) if (!ADD[k]) return false; return true });
+      var sp = ST("pix"); if (sp && sp.o && sp.o.mp && sp.o.mp.status === "pendente" && Date.now() - sp.t < 2 * 3600000) { lastOrder = sp.o; lastOrder.gerando = false; lastOrder.pixErro = ""; window.addEventListener("DOMContentLoaded", function () { openCart(); vigiarPix() }) } else if (sp) ST("pix", null);
       var cl = ST("cli"); if (cl) { if (cl.tipo === "retirada" && CFG.retirada) tipo = "retirada"; if (cl.bairro && CFG.bairros.some(function (b) { return b[0] === cl.bairro })) bairroSel = cl.bairro }
     })();
     document.querySelectorAll('[data-ic]').forEach(function (e) { e.innerHTML = ic(e.getAttribute('data-ic'), e.className.indexOf('h-4') > -1 ? 'h-4 w-4' : 'h-5 w-5') });
@@ -793,7 +858,7 @@
     try { drawMenu(); drawDest(); bar(); drawStatus(); drawInfo() } catch (e) { falhou(e) }
     if (window.addEventListener) window.addEventListener("scroll", onSpy, { passive: true }); setInterval(drawStatus, 60000);
     window.addEventListener("DOMContentLoaded", lerLoja); setInterval(lerLoja, 60000);
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) lerLoja() });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) { lerLoja(); if (lastOrder && lastOrder.mp && lastOrder.mp.status === "pendente") vigiarPix() } });
   </script>
 </body>
 

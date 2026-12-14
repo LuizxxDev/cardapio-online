@@ -135,7 +135,7 @@
         + '<div class="r-c r-n">#' + esc(p.numero) + '</div>'
         + '<div class="r-c r-k">' + (p.tipo === "retirada" ? "RETIRADA NO BALCÃO" : "ENTREGA") + '</div>'
         + '<div class="r-c">' + data(p.criado_em) + '</div>'
-        + '<div class="r-av">Confirme o pedido #' + esc(p.numero) + ' no WhatsApp antes de preparar</div>'
+        + (p.pix_status === "pago" ? '<div class="r-av">PAGO NO PIX · ' + R(p.total) + '</div>' : p.pix_status ? '<div class="r-av">PIX NÃO CONFIRMADO · NÃO PREPARAR</div>' : '<div class="r-av">Confirme o pedido #' + esc(p.numero) + ' no WhatsApp antes de preparar</div>')
         + '<div class="r-l"></div>' + it
         + (p.observacao ? '<div class="r-l"></div><div><b>Obs:</b> ' + esc(p.observacao) + '</div>' : '')
         + '<div class="r-l"></div><div class="r-i" style="font-weight:400"><span>Subtotal</span><span>' + R(p.subtotal) + '</span></div>'
@@ -181,19 +181,38 @@
         return '<li class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-stone-900 p-4">'
           + '<span class="font-display text-2xl font-extrabold text-white">#' + esc(p.numero) + '</span>'
           + '<span class="min-w-0 flex-1"><b class="flex min-w-0 items-center gap-2 text-white"><span class="truncate">' + esc(p.nome) + '</span>' + (p.teste ? '<span class="shrink-0 rounded-md bg-amber-400 px-1.5 text-xs font-extrabold text-black">TESTE</span>' : '') + '</b>'
-          + '<span class="block text-sm text-stone-400">' + hora(p.criado_em) + ' · ' + (p.tipo === "retirada" ? "Retirada" : "Entrega") + ' · ' + R(p.total) + ' · ' + esc(p.pagamento) + '</span></span>'
-          + '<span class="text-sm ' + (p.impresso_em ? 'text-emerald-400' : 'font-bold text-amber-300') + '">' + (p.impresso_em ? 'Impresso às ' + hora(p.impresso_em) : 'Aguardando impressão') + '</span>'
+          + '<span class="block text-sm text-stone-400">' + hora(p.criado_em) + ' · ' + (p.tipo === "retirada" ? "Retirada" : "Entrega") + ' · ' + R(p.total) + ' · ' + esc(p.pagamento) + (p.pix_status === "pago" ? ' <b class="text-emerald-400">pago</b>' : '') + '</span></span>'
+          + '<span class="text-sm ' + situacao(p)[0] + '">' + situacao(p)[1] + '</span>'
           + '<button type="button" data-id="' + esc(p.id) + '" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">' + (p.impresso_em ? 'Imprimir de novo' : 'Imprimir') + '</button></li>';
       }).join("");
     }
-    function receber(p, inicial) {
-      if (!p || P.pedidos[p.id]) return;
-      P.pedidos[p.id] = p; if (!P.ultimo || p.criado_em > P.ultimo) P.ultimo = p.criado_em;
-      desenhar();
-      if (inicial) { if (!p.impresso_em && Date.now() - new Date(p.criado_em) < 60 * 60 * 1000 && $("auto").checked) enfileirar(p); return }
+    /* Pix pelo Mercado Pago só vai para a cozinha depois de pago; dinheiro e cartão vão na hora */
+    function liberado(p) { return !p.pix_status || p.pix_status === "pago" }
+    function situacao(p) {
+      if (p.impresso_em) return ["text-emerald-400", "Impresso às " + hora(p.impresso_em)];
+      if (p.pix_status === "pendente") return ["font-bold text-sky-300", "Aguardando Pix"];
+      if (p.pix_status && p.pix_status !== "pago") return ["text-stone-500", "Pix não pago"];
+      return ["font-bold text-amber-300", "Aguardando impressão"];
+    }
+    function chegou(p) {
       if ($("som").checked) bip();
       if ($("voz").checked) setTimeout(function () { falar(anuncio(p)) }, $("som").checked ? 700 : 0);
       if ($("auto").checked && !p.impresso_em) enfileirar(p);
+    }
+    function receber(p, inicial) {
+      if (!p || P.pedidos[p.id]) return atualizar(p);
+      P.pedidos[p.id] = p; if (!P.ultimo || p.criado_em > P.ultimo) P.ultimo = p.criado_em;
+      desenhar();
+      if (!liberado(p)) return;
+      if (inicial) { if (!p.impresso_em && Date.now() - new Date(p.pago_em || p.criado_em) < 60 * 60 * 1000 && $("auto").checked) enfileirar(p); return }
+      chegou(p);
+    }
+    /* mudança num pedido já listado: quando o Pix é confirmado, avisa e imprime */
+    function atualizar(p) {
+      if (!p) return; var v = P.pedidos[p.id]; if (!v) return receber(p);
+      var antes = liberado(v); Object.keys(p).forEach(function (k) { if (k !== "impresso_em" || p[k]) v[k] = p[k] });
+      desenhar();
+      if (!antes && liberado(v)) chegou(v);
     }
     function bip() {
       try { var a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.25, a.currentTime); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + .6); o.start(); o.stop(a.currentTime + .6) } catch (e) { }
@@ -209,7 +228,7 @@
     function anuncio(p) {
       var t = +p.total || 0, r = Math.floor(t), c = Math.round((t - r) * 100);
       return (p.teste ? "Pedido de teste" : "Novo pedido") + ", número " + p.numero + ". "
-        + (p.tipo === "retirada" ? "Retirada no balcão" : "Entrega") + ". Total de " + r + (r === 1 ? " real" : " reais") + (c ? " e " + c + " centavos" : "") + ".";
+        + (p.tipo === "retirada" ? "Retirada no balcão" : "Entrega") + ". Total de " + r + (r === 1 ? " real" : " reais") + (c ? " e " + c + " centavos" : "") + "." + (p.pix_status === "pago" ? " Pago no Pix." : "");
     }
     function falar(t) {
       if (!window.speechSynthesis) return;
@@ -261,11 +280,16 @@
         if (r.error) { conexao("wait"); return }
         r.data.forEach(function (p) { receber(p) });
       });
+      /* Pix confirmados nas últimas 12 h que ainda não saíram (caso o aviso em tempo real se perca) */
+      P.sb.from("pedidos").select("*").eq("pix_status", "pago").is("impresso_em", null).gte("pago_em", new Date(Date.now() - 12 * 3600 * 1000).toISOString()).limit(50).then(function (r) {
+        if (!r.error) r.data.forEach(atualizar);
+      });
     }
     function entrar() {
       $("login").classList.add("hidden"); $("app").classList.remove("hidden"); $("sair").classList.remove("hidden");
       carregar().then(function () {
         P.canal = P.sb.channel("pedidos").on("postgres_changes", { event: "INSERT", schema: "public", table: "pedidos" }, function (m) { receber(m.new) })
+          .on("postgres_changes", { event: "UPDATE", schema: "public", table: "pedidos" }, function (m) { atualizar(m.new) })
           .subscribe(function (s) { conexao(s === "SUBSCRIBED" ? "on" : s === "CLOSED" ? "off" : "wait") });
         clearInterval(P.poll); P.poll = setInterval(buscarNovos, 20000);
       });

@@ -62,6 +62,29 @@ Com **Voz ao chegar** ligado, o painel fala o número do pedido, se é entrega o
 - Os pedidos ficam 30 dias no banco e depois são apagados automaticamente. Para mudar o prazo, altere `supabase/pedidos.sql` e a Política de Privacidade juntos.
 - Para evitar abuso, o banco recusa mais de 4 pedidos do mesmo telefone em 10 minutos e mais de 40 pedidos no total em 10 minutos.
 
+## 4. Pix pelo Mercado Pago
+
+Com `pixOnline: true` no `index.html`, o Pix é cobrado pelo Mercado Pago:
+
+1. O cliente toca em continuar e o site chama a função `pix` no Supabase.
+2. A função confere os preços com o cardápio publicado no site, cria o pedido como **aguardando Pix** e gera a cobrança, válida por 30 minutos.
+3. O cliente paga no app do banco. O Mercado Pago avisa a função, que confere o pagamento direto na API antes de marcar como **pago**.
+4. Só então o painel fala e imprime. O comprovante sai com **PAGO NO PIX**.
+
+Dinheiro, cartão de crédito e cartão de débito continuam iguais: imprimem na hora, com o aviso para confirmar no WhatsApp.
+
+**Configuração (uma vez):**
+
+- Em **Edge Functions > Secrets**, o secret `MP_ACCESS_TOKEN` guarda o Access Token do Mercado Pago. Nunca coloque esse token no site nem no GitHub.
+- Opcional: `MP_PAYER_EMAIL`, o e-mail enviado ao Mercado Pago como pagador (o site não pede e-mail ao cliente).
+- O aviso de pagamento vai para `https://<projeto>.supabase.co/functions/v1/pix/webhook`, definido em cada cobrança. Não é preciso configurar webhook no painel do Mercado Pago.
+- Para conferir o token: abra `https://<projeto>.supabase.co/functions/v1/pix/saude`. O certo é `"mp":"ok","pix":true`.
+- A conta do Mercado Pago precisa ter uma chave Pix cadastrada.
+
+**Ao mudar preços:** edite o bloco `menu-dados` no `index.html`. A função lê os preços do site publicado, com até 5 minutos de atraso.
+
+**Ao trocar o token** (por exemplo, depois de renovar as credenciais): atualize `MP_ACCESS_TOKEN` em **Edge Functions > Secrets**. Não precisa publicar de novo.
+
 ## Limites
 
 - A impressão é feita pelo Chrome via driver do Windows. Não há corte automático de papel nem acionamento de gaveta, que dependem de comandos ESC/POS.
