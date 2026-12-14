@@ -205,7 +205,7 @@
       },
       {
         c: "Bebidas", items: [
-          ["Coca Cola 1L", "", 10], ["Coca Cola 2L", "", 15], ["Guaraná 1L", "", 10], ["Guaraná 2L", "", 15],
+          ["Coca Cola 1L", "", 10], ["Guaraná 1L", "", 10],
           ["Refrigerante Lata", "", 6], ["Suco de Frutas", "", 6]]
       }
     ];
@@ -394,7 +394,7 @@
     function unit(l) { var p = all[l.id].p; for (var k in l.ad) p += ADD[k].p * l.ad[k]; return p }
     function sub() { var s = 0; cart.forEach(function (l) { s += unit(l) * l.q }); return s }
     function cnt() { var c = 0; cart.forEach(function (l) { c += l.q }); return c }
-    function bar() { ST("cart", cart); var c = cnt(); show($("bar"), c > 0); if (c > (bar.p || 0)) { var bb = $("barB"); bb.classList.remove("bump"); void bb.offsetWidth; bb.classList.add("bump") } var hb = $("hbadge"); if (hb) { hb.textContent = c; hb.classList.toggle("hidden", !c) } $("htot").textContent = R(sub() + (fee() || 0)); bar.p = c; $("barN").textContent = "Ver carrinho · " + c + (c > 1 ? " itens" : " item"); $("barT").textContent = R(sub() + (fee() || 0)) }
+    function bar() { ST("cart2", cart.map(function (l) { return { id: l.id, n: all[l.id].n, q: l.q, ad: l.ad, obs: l.obs } })); var c = cnt(); show($("bar"), c > 0); if (c > (bar.p || 0)) { var bb = $("barB"); bb.classList.remove("bump"); void bb.offsetWidth; bb.classList.add("bump") } var hb = $("hbadge"); if (hb) { hb.textContent = c; hb.classList.toggle("hidden", !c) } $("htot").textContent = R(sub() + (fee() || 0)); bar.p = c; $("barN").textContent = "Ver carrinho · " + c + (c > 1 ? " itens" : " item"); $("barT").textContent = R(sub() + (fee() || 0)) }
     var lastFocus = null;
     function rememberFocus() { lastFocus = document.activeElement }
     function restoreFocus() { var f = lastFocus; lastFocus = null; if (f && f.focus && document.body.contains && document.body.contains(f)) f.focus() }
@@ -758,7 +758,8 @@
     function refazer() { lastOrder = null; drawCart(); focus1("panel") }
     function newOrder() { draft = {}; lastOrder = null; cart = []; loc = null; rota = null; drawMenu(); drawDest(); bar(); closeCart() }
     (function () {
-      var c = ST("cart"); if (Array.isArray(c)) cart = c.filter(function (l) { if (!l || !all[l.id] || off(all[l.id]) || !(l.q > 0)) return false; l.ad = l.ad || {}; for (var k in l.ad) if (!ADD[k]) return false; return true });
+      try { localStorage.removeItem("fb_cart") } catch (e) { } // formato antigo, sem o nome do item
+      var c = ST("cart2"); if (Array.isArray(c)) cart = c.filter(function (l) { if (!l || !all[l.id] || all[l.id].n !== l.n || off(all[l.id]) || !(l.q > 0)) return false; delete l.n; l.ad = l.ad || {}; for (var k in l.ad) if (!ADD[k]) return false; return true });
       var cl = ST("cli"); if (cl) { if (cl.tipo === "retirada" && CFG.retirada) tipo = "retirada"; if (cl.bairro && CFG.bairros.some(function (b) { return b[0] === cl.bairro })) bairroSel = cl.bairro }
     })();
     document.querySelectorAll('[data-ic]').forEach(function (e) { e.innerHTML = ic(e.getAttribute('data-ic'), e.className.indexOf('h-4') > -1 ? 'h-4 w-4' : 'h-5 w-5') });
