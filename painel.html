@@ -88,11 +88,14 @@
             <select id="papel" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="80">80 mm</option><option value="58">58 mm</option></select></label>
           <label class="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold"><input id="som" type="checkbox" class="h-5 w-5 accent-red-600">Som ao chegar</label>
           <label class="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold"><input id="voz" type="checkbox" class="h-5 w-5 accent-red-600">Voz ao chegar</label>
+          <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold">Voz
+            <select id="vozSel" class="max-w-[16rem] min-h-[44px] rounded-xl bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="">Automática</option></select></label>
           <div class="ml-auto flex gap-2">
             <button id="testeVoz" type="button" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Testar voz</button>
             <button id="teste" type="button" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Imprimir teste</button>
           </div>
         </div>
+        <p id="vozDica" class="mt-3 hidden text-sm text-amber-300"></p>
         <p class="mt-3 text-sm text-stone-400">Deixe esta página aberta durante o expediente, em um único computador. Para imprimir sem a janela de confirmação, abra pelo atalho com <code>--kiosk-printing</code> (veja o guia).</p>
       </section>
 
@@ -220,19 +223,28 @@
 
     /* ---- voz ---- */
     var VOZ = null;
+    /* vozes "Natural"/"Online" (Edge) e "Google" (Chrome) soam bem menos robóticas que as do Windows */
+    function notaVoz(x) { return (/^pt[-_]BR/i.test(x.lang) ? 10 : 0) + (/natural|neural|online/i.test(x.name) ? 3 : /google/i.test(x.name) ? 2 : 0) }
+    function nomeVoz(x) { var n = x.name.replace(/^(Microsoft|Google)\s+/i, "").replace(/\s*-\s*Portuguese.*$/i, "").replace(/\s*Online\s*\(Natural\)/i, " (natural)"); return n + (/^pt[-_]PT/i.test(x.lang) ? " · Portugal" : "") }
     function escolherVoz() {
       if (!window.speechSynthesis) return;
-      var v = speechSynthesis.getVoices();
-      VOZ = v.filter(function (x) { return /^pt[-_]BR/i.test(x.lang) })[0] || v.filter(function (x) { return /^pt/i.test(x.lang) })[0] || null;
+      var v = speechSynthesis.getVoices().filter(function (x) { return /^pt/i.test(x.lang) }).sort(function (a, b) { return notaVoz(b) - notaVoz(a) || a.name.localeCompare(b.name) });
+      var salva = pref("vozNome") || "";
+      VOZ = v.filter(function (x) { return x.name === salva })[0] || v[0] || null;
+      $("vozSel").innerHTML = '<option value="">Automática' + (v[0] ? ' (' + esc(nomeVoz(v[0])) + ')' : '') + '</option>' + v.map(function (x) { return '<option value="' + esc(x.name) + '">' + esc(nomeVoz(x)) + '</option>' }).join("");
+      $("vozSel").value = VOZ && VOZ.name === salva ? salva : "";
+      var d = $("vozDica"), bom = v.some(function (x) { return notaVoz(x) >= 12 });
+      d.textContent = !v.length ? "Nenhuma voz em português neste computador. Instale a voz Português (Brasil) em Configurações > Hora e idioma > Fala, ou abra o painel no Microsoft Edge." : bom ? "" : "Para uma voz mais natural, abra este painel no Microsoft Edge e escolha Francisca, Thalita ou Antonio (natural).";
+      d.classList.toggle("hidden", !d.textContent);
     }
     function anuncio(p) {
       var t = +p.total || 0, r = Math.floor(t), c = Math.round((t - r) * 100);
-      return (p.teste ? "Pedido de teste" : "Novo pedido") + ", número " + p.numero + ". "
-        + (p.tipo === "retirada" ? "Retirada no balcão" : "Entrega") + ". Total de " + r + (r === 1 ? " real" : " reais") + (c ? " e " + c + " centavos" : "") + "." + (p.pix_status === "pago" ? " Pago no Pix." : "");
+      return (p.teste ? "Pedido de teste" : "Pedido novo") + "! Número " + p.numero + ", " + (p.tipo === "retirada" ? "para retirar no balcão" : "para entrega") + ". "
+        + r + (r === 1 ? " real" : " reais") + (c ? " e " + c : "") + (p.pix_status === "pago" ? ", já pago no Pix." : ".");
     }
     function falar(t) {
       if (!window.speechSynthesis) return;
-      var u = new SpeechSynthesisUtterance(t); u.lang = "pt-BR"; if (VOZ) u.voice = VOZ;
+      var u = new SpeechSynthesisUtterance(t); u.lang = VOZ ? VOZ.lang : "pt-BR"; if (VOZ) u.voice = VOZ; u.rate = VOZ && notaVoz(VOZ) % 10 ? 1.05 : .95;
       u.onerror = function (e) { if (e.error === "not-allowed") $("ativar").classList.remove("hidden") };
       speechSynthesis.speak(u);
     }
@@ -307,6 +319,7 @@
     $("voz").checked = pref("voz") !== "0";
     $("voz").onchange = function () { pref("voz", this.checked ? "1" : "0") };
     escolherVoz(); if (window.speechSynthesis) speechSynthesis.onvoiceschanged = escolherVoz;
+    $("vozSel").onchange = function () { pref("vozNome", this.value); escolherVoz(); falar(anuncio({ numero: 1234, tipo: "entrega", total: 57.5, teste: true })) };
     $("testeVoz").onclick = function () { falar(anuncio({ numero: 1234, tipo: "entrega", total: 57.5, teste: true })) };
     $("ativarBtn").onclick = function () { $("ativar").classList.add("hidden"); bip(); falar("Som e voz ativados.") };
     $("modos").onclick = function (e) { var b = e.target.closest("button[data-modo]"); if (b) mudarLoja(b.dataset.modo) };

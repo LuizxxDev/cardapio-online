@@ -24,13 +24,14 @@ O comprovante sai com a frase **"Confirme o pedido #NNNN no WhatsApp antes de pr
 
 1. Instale o driver da impressora térmica e defina-a como **impressora padrão** do Windows.
 2. Nas preferências da impressora, escolha o papel em rolo de **80 mm** (ou 58 mm).
-3. Crie um atalho na área de trabalho com este destino, em uma linha só:
+3. Crie um atalho na área de trabalho com este destino, em uma linha só. Use o **Microsoft Edge**, que já vem no Windows e tem vozes naturais em português:
    ```
-   "C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="C:\PainelFabi" --kiosk-printing --autoplay-policy=no-user-gesture-required --app=https://fabi-burguer.vercel.app/painel
+   "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --user-data-dir="C:\PainelFabi" --kiosk-printing --autoplay-policy=no-user-gesture-required --app=https://fabi-burguer.vercel.app/painel
    ```
    - `--kiosk-printing` imprime direto na impressora padrão, sem a janela de confirmação.
    - `--autoplay-policy=no-user-gesture-required` deixa o painel tocar o som e falar sem precisar de um clique antes.
-   - `--user-data-dir` abre um Chrome separado, para as opções funcionarem mesmo com outro Chrome aberto.
+   - Com o Chrome também funciona: troque o começo por `"C:\Program Files\Google\Chrome\Application\chrome.exe"`.
+   - `--user-data-dir` abre uma janela separada do navegador, para as opções funcionarem mesmo com o navegador já aberto.
 4. Na primeira vez, abra o painel **sem** o atalho, clique em **Imprimir teste** e, na janela de impressão, deixe as **margens em Nenhuma** e desmarque **Cabeçalhos e rodapés**. O Chrome guarda essas escolhas.
 5. Entre com o login da loja, escolha o papel e deixe **Imprimir automaticamente** ligado.
 6. Para abrir o painel junto com o Windows: tecle `Win + R`, digite `shell:startup` e copie o atalho para essa pasta.
@@ -51,7 +52,9 @@ O site confere o status a cada minuto. Se o banco estiver fora do ar, o site seg
 
 ### Voz
 
-Com **Voz ao chegar** ligado, o painel fala o número do pedido, se é entrega ou retirada, e o total. Use **Testar voz** para ouvir. A voz em português vem do Windows: se falar com sotaque estrangeiro, instale em **Configurações > Hora e idioma > Fala** a voz *Português (Brasil)*. Se aparecer a faixa amarela **O navegador bloqueou o som e a voz**, clique em **Ativar som e voz**, ou abra o painel pelo atalho acima.
+Com **Voz ao chegar** ligado, o painel fala, por exemplo: *"Pedido novo! Número 4821, para entrega. 49 reais e 50, já pago no Pix."* Em **Voz**, escolha quem fala; o painel toca um exemplo ao trocar. A escolha fica salva no computador.
+
+As vozes mais naturais são as do **Microsoft Edge**: *Francisca*, *Thalita* e *Antonio (natural)*. No Chrome, a melhor é *Google português do Brasil*. As vozes do Windows (*Maria*, *Daniel*) são as mais robóticas. As naturais precisam de internet. Se aparecer a faixa amarela **O navegador bloqueou o som e a voz**, clique em **Ativar som e voz**, ou abra o painel pelo atalho acima.
 
 ### Pedidos
 
