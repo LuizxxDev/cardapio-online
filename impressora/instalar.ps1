@@ -52,9 +52,14 @@ if ($teste) { Write-Passo "Impressora (pulado no teste)" } else {
   $portas = @(Get-PrinterPort | Where-Object { $_.Name -like "USB*" } | Sort-Object Name)
   Write-Host ("   portas USB de impressora: " + $(if ($portas.Count) { ($portas | ForEach-Object { $_.Name + " (" + $_.Description + ")" }) -join ", " } else { "nenhuma" }))
 
-  # a impressora que o iFood usava, se ainda existir
-  $imp = Get-Printer | Where-Object { $_.DriverName -match $TXT } | Sort-Object @{ e = { $_.PortName -notlike "USB*" } } | Select-Object -First 1
-  if ($imp) { Write-Ok "usando a impressora Text Only que ja existia: '$($imp.Name)' na porta $($imp.PortName)" }
+  # a impressora que o iFood ja usa (GoldenSky) ou qualquer Text Only que ja exista
+  $imp = if ($env:FABI_NOVA) { $null } else { Get-Printer | Where-Object { $_.Name -match 'golden|ifood|pos.?80' -or $_.DriverName -match 'golden|pos.?80' } | Sort-Object @{ e = { $_.PortName -notlike "USB*" } } | Select-Object -First 1 }
+  if (-not $imp -and -not $env:FABI_NOVA) { $imp = Get-Printer | Where-Object { $_.DriverName -match $TXT } | Sort-Object @{ e = { $_.PortName -notlike "USB*" } } | Select-Object -First 1 }
+  if ($imp) {
+    Write-Ok "usando a impressora que ja existia (a mesma do iFood): '$($imp.Name)' | driver '$($imp.DriverName)' | porta $($imp.PortName)"
+    $v = (Get-PrinterDriver -Name $imp.DriverName -ErrorAction SilentlyContinue | Select-Object -First 1).MajorVersion
+    if ($v -eq 4) { Write-Aviso "o driver desta impressora e da versao 4; se o papel de teste nao sair, rode de novo com: `$env:FABI_NOVA='1' antes do comando" }
+  }
   else {
     if (-not $portas.Count) { throw "Nao encontrei a porta USB da impressora. Ligue a Goldensky no USB, espere 10 segundos e rode o comando de novo." }
     if ($portas.Count -gt 1) { Write-Aviso ("ha mais de uma porta USB de impressora; usando " + $portas[-1].Name) }
