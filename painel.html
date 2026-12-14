@@ -86,6 +86,12 @@
           <label class="flex min-h-[44px] cursor-pointer items-center gap-2 font-bold text-white"><input id="auto" type="checkbox" class="h-5 w-5 accent-red-600">Imprimir automaticamente</label>
           <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold">Papel
             <select id="papel" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="80">80 mm</option><option value="58">58 mm</option></select></label>
+          <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold">Impressora
+            <select id="modoImp" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="windows">Pelo Windows (driver)</option><option value="usb">USB direto (sem driver)</option></select></label>
+          <div id="usbBox" class="hidden flex flex-wrap items-center gap-2">
+            <button id="usbBtn" type="button" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Conectar impressora USB</button>
+            <span id="usbSt" role="status" class="text-sm font-bold"></span>
+          </div>
           <label class="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold"><input id="som" type="checkbox" class="h-5 w-5 accent-red-600">Som ao chegar</label>
           <label class="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold"><input id="voz" type="checkbox" class="h-5 w-5 accent-red-600">Voz ao chegar</label>
           <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold">Voz
@@ -95,6 +101,7 @@
             <button id="teste" type="button" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Imprimir teste</button>
           </div>
         </div>
+        <p id="usbErro" role="alert" class="mt-3 hidden rounded-xl bg-rose-600 p-3 font-extrabold text-white"></p>
         <p id="vozDica" class="mt-3 hidden text-sm text-amber-300"></p>
         <p class="mt-3 text-sm text-stone-400">Deixe esta página aberta durante o expediente, em um único computador. Para imprimir sem a janela de confirmação, abra pelo atalho com <code>--kiosk-printing</code> (veja o guia).</p>
       </section>
@@ -126,36 +133,156 @@
     }
 
     /* ---- comprovante ---- */
+    var MAPA_OK = /^https:\/\/www\.google\.com\/maps\?q=-?[0-9.]+,-?[0-9.]+$/;
+    function partesRecibo(p) {
+      var o = [], T = function (t, x) { var y = x || {}; y.c = "t"; y.t = String(t == null ? "" : t); o.push(y) };
+      var pag = (p.pagamento || "") + (p.troco_para ? " · troco para " + R(p.troco_para) + " (levar " + R(p.troco_para - p.total) + ")" : "");
+      T("FABI BURGUER", { a: "c", s: 1.15, b: 1 });
+      if (p.teste) o.push({ c: "box", t: "TESTE · NÃO PREPARAR" });
+      T("#" + p.numero, { a: "c", s: 2.4, b: 1 });
+      T(p.tipo === "retirada" ? "RETIRADA NO BALCÃO" : "ENTREGA", { a: "c", s: 1.2, b: 1 });
+      T(data(p.criado_em), { a: "c" });
+      o.push({ c: "box", t: p.pix_status === "pago" ? "PAGO NO PIX · " + R(p.total) : p.pix_status ? "PIX NÃO CONFIRMADO · NÃO PREPARAR" : p.tipo === "entrega" && p.taxa == null ? "TAXA A CONFIRMAR · CHAMAR O CLIENTE" : "RECEBER " + R(p.total) + (p.tipo === "retirada" ? " NO BALCÃO" : " NA ENTREGA") });
+      o.push({ c: "hr" });
+      (Array.isArray(p.itens) ? p.itens : []).forEach(function (i) {
+        o.push({ c: "row", l: i.q + "x " + i.n, r: R(i.t), b: 1 });
+        if (Array.isArray(i.ad) && i.ad.length) o.push({ c: "sub", t: "+ " + i.ad.join(", ") });
+        if (i.obs) o.push({ c: "sub", t: "Obs: " + i.obs });
+      });
+      if (p.observacao) { o.push({ c: "hr" }); T("Obs: " + p.observacao, { b: 1 }) }
+      o.push({ c: "hr" }); o.push({ c: "row", l: "Subtotal", r: R(p.subtotal) });
+      if (p.tipo === "entrega") o.push({ c: "row", l: "Entrega", r: p.taxa == null ? "a confirmar" : p.taxa == 0 ? "Grátis" : R(p.taxa) });
+      o.push({ c: "row", l: p.taxa == null && p.tipo === "entrega" ? "TOTAL SEM ENTREGA" : "TOTAL", r: R(p.total), b: 1, s: 1.25 });
+      T("Pagamento: " + pag);
+      o.push({ c: "hr" }); T(p.nome, { b: 1 }); T(p.telefone);
+      if (p.endereco) T(p.endereco); if (p.referencia) T("Ref.: " + p.referencia);
+      if (p.mapa && MAPA_OK.test(p.mapa)) { o.push({ c: "qr", t: p.mapa }); T("Localização do cliente", { a: "c" }) }
+      return o;
+    }
     function recibo(p) {
-      var it = (Array.isArray(p.itens) ? p.itens : []).map(function (i) {
-        return '<div class="r-i"><span>' + esc(i.q) + 'x ' + esc(i.n) + '</span><span>' + R(i.t) + '</span></div>'
-          + (Array.isArray(i.ad) && i.ad.length ? '<div class="r-s">+ ' + esc(i.ad.join(", ")) + '</div>' : '')
-          + (i.obs ? '<div class="r-s">Obs: ' + esc(i.obs) + '</div>' : '');
+      return partesRecibo(p).map(function (x) {
+        if (x.c === "hr") return '<div class="r-l"></div>';
+        if (x.c === "box") return '<div class="r-av">' + esc(x.t) + '</div>';
+        if (x.c === "sub") return '<div class="r-s">' + esc(x.t) + '</div>';
+        if (x.c === "qr") return '<div class="r-qr" id="rqr"></div>';
+        if (x.c === "row") return '<div class="r-i" style="font-weight:' + (x.b ? 800 : 400) + (x.s ? ';font-size:' + x.s + 'em' : '') + '"><span>' + esc(x.l) + '</span><span>' + esc(x.r) + '</span></div>';
+        return '<div style="' + (x.a === "c" ? 'text-align:center;' : '') + (x.b ? 'font-weight:800;' : '') + (x.s ? 'font-size:' + x.s + 'em;line-height:1.1' : '') + '">' + esc(x.t) + '</div>';
       }).join("");
-      var pag = esc(p.pagamento) + (p.troco_para ? ' · troco para ' + R(p.troco_para) + ' (levar ' + R(p.troco_para - p.total) + ')' : '');
-      return '<div class="r-c r-t">FABI BURGUER</div>'
-        + (p.teste ? '<div class="r-av">TESTE · NÃO PREPARAR</div>' : '')
-        + '<div class="r-c r-n">#' + esc(p.numero) + '</div>'
-        + '<div class="r-c r-k">' + (p.tipo === "retirada" ? "RETIRADA NO BALCÃO" : "ENTREGA") + '</div>'
-        + '<div class="r-c">' + data(p.criado_em) + '</div>'
-        + (p.pix_status === "pago" ? '<div class="r-av">PAGO NO PIX · ' + R(p.total) + '</div>' : p.pix_status ? '<div class="r-av">PIX NÃO CONFIRMADO · NÃO PREPARAR</div>' : (p.tipo === "entrega" && p.taxa == null ? '<div class="r-av">TAXA A CONFIRMAR · CHAMAR O CLIENTE</div>' : '<div class="r-av">RECEBER ' + R(p.total) + (p.tipo === "retirada" ? ' NO BALCÃO' : ' NA ENTREGA') + '</div>'))
-        + '<div class="r-l"></div>' + it
-        + (p.observacao ? '<div class="r-l"></div><div><b>Obs:</b> ' + esc(p.observacao) + '</div>' : '')
-        + '<div class="r-l"></div><div class="r-i" style="font-weight:400"><span>Subtotal</span><span>' + R(p.subtotal) + '</span></div>'
-        + (p.tipo === "entrega" ? '<div class="r-i" style="font-weight:400"><span>Entrega</span><span>' + (p.taxa == null ? "a confirmar" : p.taxa == 0 ? "Grátis" : R(p.taxa)) + '</span></div>' : '')
-        + '<div class="r-tot"><span>' + (p.taxa == null && p.tipo === "entrega" ? "TOTAL SEM ENTREGA" : "TOTAL") + '</span><span>' + R(p.total) + '</span></div>'
-        + '<div>Pagamento: ' + pag + '</div>'
-        + '<div class="r-l"></div><div><b>' + esc(p.nome) + '</b></div><div>' + esc(p.telefone) + '</div>'
-        + (p.endereco ? '<div>' + esc(p.endereco) + '</div>' : '') + (p.referencia ? '<div>Ref.: ' + esc(p.referencia) + '</div>' : '')
-        + (p.mapa ? '<div class="r-qr" id="rqr"></div><div class="r-c">Localização do cliente</div>' : '');
+    }
+
+    /* ---- impressão USB direta (ESC/POS): desenha o comprovante como imagem e manda pelo cabo, sem driver ---- */
+    function reciboImagem(p, W) {
+      var base = W >= 576 ? 26 : 20, pad = W >= 576 ? 10 : 6, c = document.createElement("canvas"); c.width = W; c.height = 12000;
+      var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, c.height); g.fillStyle = "#000"; g.strokeStyle = "#000"; g.textBaseline = "top";
+      var y = 6, F = function (sz, b) { var px = Math.round(base * (sz || 1)); g.font = (b ? "bold " : "") + px + "px Arial, Helvetica, sans-serif"; return px };
+      function quebra(t, larg) {
+        var ls = [], l = "";
+        String(t).split(/\s+/).forEach(function (w) {
+          while (g.measureText(w).width > larg && w.length > 1) { var k = w.length; while (k > 1 && g.measureText(w.slice(0, k)).width > larg) k--; if (l) { ls.push(l); l = "" } ls.push(w.slice(0, k)); w = w.slice(k) }
+          var tt = l ? l + " " + w : w; if (!l || g.measureText(tt).width <= larg) l = tt; else { ls.push(l); l = w }
+        });
+        if (l) ls.push(l); return ls.length ? ls : [""];
+      }
+      partesRecibo(p).forEach(function (x) {
+        var px, lh;
+        if (x.c === "hr") { g.save(); g.lineWidth = 2; g.setLineDash([8, 6]); g.beginPath(); g.moveTo(pad, y + 9); g.lineTo(W - pad, y + 9); g.stroke(); g.restore(); y += 20; return }
+        if (x.c === "qr") {
+          if (!window.QRCode) return; var d = document.createElement("div"); new QRCode(d, { text: x.t, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+          var q = d.querySelector("canvas"); if (q) { g.drawImage(q, (W - 220) / 2, y + 6, 220, 220); y += 232 } return;
+        }
+        if (x.c === "box") {
+          px = F(1, true); lh = Math.round(px * 1.25); var bl = quebra(x.t, W - 2 * pad - 24), h = bl.length * lh + 16;
+          g.save(); g.lineWidth = 4; g.strokeRect(pad + 2, y + 6, W - 2 * pad - 4, h); g.restore();
+          bl.forEach(function (t, i) { g.fillText(t, (W - g.measureText(t).width) / 2, y + 14 + i * lh) }); y += h + 14; return;
+        }
+        if (x.c === "row") {
+          px = F(x.s, x.b); lh = Math.round(px * 1.25); var rw = g.measureText(x.r).width, rl = quebra(x.l, W - 2 * pad - rw - 16);
+          g.fillText(x.r, W - pad - rw, y); rl.forEach(function (t, i) { g.fillText(t, pad, y + i * lh) }); y += rl.length * lh + 2; return;
+        }
+        var ind = x.c === "sub" ? 24 : 0; px = F(x.c === "sub" ? .92 : x.s, x.b); lh = Math.round(px * 1.22);
+        quebra(x.t, W - 2 * pad - ind).forEach(function (t) { g.fillText(t, x.a === "c" ? (W - g.measureText(t).width) / 2 : pad + ind, y); y += lh });
+        y += 2;
+      });
+      var out = document.createElement("canvas"); out.width = W; out.height = Math.min(c.height, y + 24); out.getContext("2d").drawImage(c, 0, 0); return out;
+    }
+    function escpos(c) {
+      var W = c.width, H = c.height, bw = W >> 3, d = c.getContext("2d").getImageData(0, 0, W, H).data, BANDA = 128;
+      var out = new Uint8Array(2 + Math.ceil(H / BANDA) * 8 + bw * H + 7), n = 0, put = function () { for (var i = 0; i < arguments.length; i++) out[n++] = arguments[i] };
+      put(0x1b, 0x40);
+      for (var y0 = 0; y0 < H; y0 += BANDA) {
+        var h = Math.min(BANDA, H - y0); put(0x1d, 0x76, 0x30, 0, bw & 255, bw >> 8, h & 255, h >> 8);
+        for (var y = y0; y < y0 + h; y++) for (var xb = 0; xb < bw; xb++) {
+          var v = 0; for (var bit = 0; bit < 8; bit++) { var i = (y * W + xb * 8 + bit) * 4; if (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114 < 150) v |= 0x80 >> bit }
+          out[n++] = v;
+        }
+      }
+      put(0x1b, 0x64, 4, 0x1d, 0x56, 0x42, 0); // avança o papel e corta (se a impressora tiver guilhotina)
+      return out.subarray(0, n);
+    }
+    var USB = { dev: null, ep: 0 };
+    function usbMsg(t, erro) { var e = $("usbErro"); e.textContent = erro ? t : ""; e.classList.toggle("hidden", !erro); }
+    function desenharUSB() {
+      var usb = $("modoImp").value === "usb"; $("usbBox").classList.toggle("hidden", !usb); if (!usb) { usbMsg("", false); return }
+      $("usbSt").className = "text-sm font-bold " + (USB.dev ? "text-emerald-400" : "text-amber-300");
+      $("usbSt").textContent = !navigator.usb ? "Este navegador não imprime por USB. Use o Edge ou o Chrome." : USB.dev ? "Conectada: " + (USB.dev.productName || "impressora USB") : "Impressora não conectada";
+      $("usbBtn").textContent = USB.dev ? "Trocar impressora" : "Conectar impressora USB";
+    }
+    function usbErroTxt(e) {
+      var m = (e && (e.name + " " + e.message)) || "";
+      return /SecurityError|Access denied|claim|acesso negado/i.test(m) ? "O Windows ainda está usando o driver antigo da impressora. Troque o driver para WinUSB (veja o guia) e clique em Conectar impressora USB de novo." : "Não consegui falar com a impressora: " + ((e && e.message) || "erro desconhecido") + ".";
+    }
+    function usbAbrir(d) {
+      return (d.opened ? Promise.resolve() : d.open()).then(function () { return d.configuration ? null : d.selectConfiguration(1) }).then(function () {
+        var alvo = null;
+        d.configuration.interfaces.forEach(function (it) {
+          it.alternates.forEach(function (a) {
+            var ep = a.endpoints.filter(function (e) { return e.direction === "out" && e.type === "bulk" })[0];
+            if (ep && (!alvo || (a.interfaceClass === 7 && alvo.cls !== 7))) alvo = { i: it.interfaceNumber, alt: a.alternateSetting, ep: ep.endpointNumber, cls: a.interfaceClass };
+          });
+        });
+        if (!alvo) throw new Error("este aparelho não parece uma impressora");
+        return d.claimInterface(alvo.i).then(function () { return alvo.alt ? d.selectAlternateInterface(alvo.i, alvo.alt) : null }).then(function () {
+          USB.dev = d; USB.ep = alvo.ep; pref("usbId", d.vendorId + ":" + d.productId); usbMsg("", false); desenharUSB(); pendentes();
+        });
+      }).catch(function (e) { USB.dev = null; desenharUSB(); usbMsg(usbErroTxt(e), true) });
+    }
+    function usbConectar() {
+      if (!navigator.usb) return desenharUSB();
+      navigator.usb.requestDevice({ filters: [] }).then(usbAbrir, function () { /* janela fechada sem escolher */ });
+    }
+    function usbIniciar() {
+      if (!navigator.usb || USB.dev) return desenharUSB();
+      navigator.usb.getDevices().then(function (ds) {
+        var id = pref("usbId"), d = ds.filter(function (x) { return x.vendorId + ":" + x.productId === id })[0] || ds[0];
+        if (d) usbAbrir(d); else desenharUSB();
+      });
+    }
+    function usbEnviar(bytes) {
+      var d = USB.dev, ep = USB.ep, i = 0, TAM = 4096;
+      return (function vai() { if (i >= bytes.length) return Promise.resolve(); var parte = bytes.subarray(i, i + TAM); i += TAM; return d.transferOut(ep, parte).then(vai) })();
+    }
+    function imprimirUSB(p) {
+      if (!USB.dev) { usbMsg("A impressora USB não está conectada. O pedido #" + p.numero + " não foi impresso: confira o cabo e a energia, e clique em Conectar impressora USB.", true); return Promise.resolve(false) }
+      try { var bytes = escpos(reciboImagem(p, $("papel").value === "58" ? 384 : 576)) } catch (e) { usbMsg("Não consegui montar o comprovante: " + e.message, true); return Promise.resolve(false) }
+      return usbEnviar(bytes).then(function () { usbMsg("", false); return true }, function (e) { usbMsg(usbErroTxt(e) + " O pedido #" + p.numero + " não foi impresso.", true); return false });
+    }
+    /* pedidos recentes que ficaram sem imprimir (impressora desligada, por exemplo) saem quando ela volta */
+    function pendentes() {
+      if (!$("auto").checked) return;
+      Object.keys(P.pedidos).forEach(function (k) { var p = P.pedidos[k]; if (liberado(p) && !p.impresso_em && Date.now() - new Date(p.pago_em || p.criado_em) < 60 * 60 * 1000) enfileirar(p) });
+    }
+    function desmarcar(p) {
+      p.impresso_em = null; desenhar();
+      P.sb.from("pedidos").update({ impresso_em: null }).eq("id", p.id).then(function () { });
     }
     function imprimir(p) {
+      if ($("modoImp").value === "usb") return imprimirUSB(p);
       return new Promise(function (ok) {
         var r = $("recibo"), w = $("papel").value;
         document.documentElement.style.setProperty("--papel", w + "mm");
         r.className = w === "58" ? "p58" : ""; r.innerHTML = recibo(p);
-        if (p.mapa && /^https:\/\/www\.google\.com\/maps\?q=-?[0-9.]+,-?[0-9.]+$/.test(p.mapa) && window.QRCode) new QRCode($("rqr"), { text: p.mapa, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M });
-        var fim = false, pronto = function () { if (fim) return; fim = true; window.removeEventListener("afterprint", pronto); ok() };
+        if ($("rqr") && window.QRCode) new QRCode($("rqr"), { text: p.mapa, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M });
+        var fim = false, pronto = function () { if (fim) return; fim = true; window.removeEventListener("afterprint", pronto); ok(true) };
         window.addEventListener("afterprint", pronto);
         setTimeout(function () { window.print(); setTimeout(pronto, 1500) }, 150);
       });
@@ -177,9 +304,12 @@
       reservar(p, x.manual).then(function (st) {
         if (st === "ja") { P.imprimindo = false; if (!p.impresso_em) p.impresso_em = new Date().toISOString(); desenhar(); return proximo() }
         if (st === "reservado") desenhar();
-        imprimir(p).then(function () {
+        imprimir(p).then(function (deu) {
           P.imprimindo = false;
-          if (p.id && st !== "reservado") marcar(p);
+          if (deu === false) {
+            if (p.id && st === "reservado") desmarcar(p); else desenhar();
+            if ($("voz").checked && !(Date.now() - (proximo.aviso || 0) < 60000)) { proximo.aviso = Date.now(); var nm = p.numero; setTimeout(function () { falar("Atenção! A impressora não imprimiu o pedido " + nm + ".") }, 1500) }
+          } else if (p.id && st !== "reservado") marcar(p);
           proximo();
         });
       });
@@ -335,6 +465,14 @@
     $("voz").checked = pref("voz") !== "0";
     $("voz").onchange = function () { pref("voz", this.checked ? "1" : "0") };
     escolherVoz(); if (window.speechSynthesis) speechSynthesis.onvoiceschanged = escolherVoz;
+    $("modoImp").value = pref("modoImp") === "usb" ? "usb" : "windows";
+    $("modoImp").onchange = function () { pref("modoImp", this.value); desenharUSB(); if (this.value === "usb") usbIniciar() };
+    $("usbBtn").onclick = usbConectar;
+    if (navigator.usb) {
+      navigator.usb.addEventListener("disconnect", function (e) { if (USB.dev && e.device === USB.dev) { USB.dev = null; desenharUSB() } });
+      navigator.usb.addEventListener("connect", function (e) { if ($("modoImp").value === "usb" && !USB.dev && e.device.vendorId + ":" + e.device.productId === pref("usbId")) usbAbrir(e.device) });
+    }
+    if ($("modoImp").value === "usb") usbIniciar(); else desenharUSB();
     $("vozSel").onchange = function () { pref("vozNome", this.value); escolherVoz(); falar(anuncio({ numero: 1234, tipo: "entrega", total: 57.5, teste: true })) };
     $("testeVoz").onclick = function () { falar(anuncio({ numero: 1234, tipo: "entrega", total: 57.5, teste: true })) };
     $("ativarBtn").onclick = function () { $("ativar").classList.add("hidden"); bip(); falar("Som e voz ativados.") };

@@ -37,6 +37,32 @@ O comprovante termina com o que falta fazer: **RECEBER R$ X NA ENTREGA** (ou **N
 6. Para abrir o painel junto com o Windows: tecle `Win + R`, digite `shell:startup` e copie o atalho para essa pasta.
 7. Em **Configurações > Energia**, deixe o computador **nunca suspender** durante o expediente.
 
+### Impressão por USB direto (sem driver)
+
+Use quando o driver da impressora não funciona no computador. Por exemplo, a **Goldensky** não tem driver para Windows em processador **ARM**: sem ele, o comprovante sai cheio de símbolos (`[Content_Types].xml`, `PK`...). Nesse modo, o painel desenha o comprovante como imagem e manda direto pelo cabo USB, nos comandos ESC/POS que as impressoras térmicas entendem. Funciona no **Edge** e no **Chrome**.
+
+**Uma vez, trocar o driver USB da impressora para WinUSB:**
+
+1. Ligue a impressora no USB.
+2. Clique com o botão direito no menu Iniciar e abra o **Gerenciador de Dispositivos**.
+3. Ache a impressora. Ela costuma aparecer em **Controladores USB (barramento serial universal)** como **Suporte para impressora USB**, ou em **Filas de impressão**, **Impressoras** ou **Outros dispositivos**. Para ter certeza, desligue e ligue o cabo: o item que some e volta é ela.
+4. Botão direito nela > **Atualizar driver** > **Procurar drivers no meu computador** > **Permitir que eu escolha em uma lista de drivers disponíveis**.
+5. Se aparecer uma lista de tipos, escolha **Dispositivos USB (Universal Serial Bus)**. Em **Fabricante**, escolha **WinUsb Device**; em **Modelo**, **WinUsb Device**. Clique em **Avançar** e confirme o aviso.
+6. Se **WinUsb Device** não aparecer, use o programa **Zadig** (https://zadig.akeo.ie): em **Options**, marque **List All Devices**, escolha a impressora, deixe **WinUSB** e clique em **Replace Driver**.
+7. Em **Configurações > Impressoras e scanners**, remova a impressora que imprimia os símbolos, para nenhum programa mandar nada para ela.
+
+Depois disso, a impressora só imprime pelo painel. Para desfazer, no Gerenciador de Dispositivos, clique com o botão direito nela > **Desinstalar dispositivo** e ligue o cabo de novo.
+
+**No painel:**
+
+1. Em **Impressora**, escolha **USB direto (sem driver)**.
+2. Clique em **Conectar impressora USB** e escolha a impressora na lista (o nome costuma ter *POS*, *Printer* ou a marca).
+3. Clique em **Imprimir teste**.
+
+O painel lembra a impressora e reconecta sozinho ao abrir e quando o cabo é ligado de novo. Se a impressora estiver desligada quando chegar um pedido, aparece uma faixa vermelha, a voz avisa e o pedido fica como **Aguardando impressão**: quando a impressora volta, ele sai sozinho. Se tiver guilhotina, o papel é cortado no fim.
+
+Se aparecer *"O Windows ainda está usando o driver antigo"*, refaça a troca para WinUSB e conecte de novo. Se o painel conectar e nada sair, me avise o modelo da impressora: alguns modelos usam comandos diferentes.
+
 ## 3. No dia a dia
 
 ### Abrir, fechar e pausar a loja
@@ -90,5 +116,5 @@ Dinheiro, cartão de crédito e cartão de débito imprimem e são anunciados na
 
 ## Limites
 
-- A impressão é feita pelo Chrome via driver do Windows. Não há corte automático de papel nem acionamento de gaveta, que dependem de comandos ESC/POS.
+- No modo **Pelo Windows**, a impressão é feita pelo navegador com o driver da impressora, sem corte automático nem gaveta. No modo **USB direto**, o painel corta o papel quando a impressora tem guilhotina; a gaveta não é acionada.
 - No plano grátis, o Supabase pausa projetos sem uso por uma semana. Pedidos contam como uso; se a loja ficar fechada por muito tempo, confira se o projeto está ativo.
