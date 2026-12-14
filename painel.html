@@ -15,6 +15,10 @@
   <style>
     /* comprovante: só ele aparece na impressão */
     #recibo { display: none }
+    :focus-visible { outline: 2px solid #e5604d; outline-offset: 2px }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important } }
+    @keyframes chegou { from { opacity: 0; transform: translateY(-6px) } to { opacity: 1; transform: none } }
+    .chegou { animation: chegou .3s cubic-bezier(.23,1,.32,1) }
     @media print {
       @page { size: var(--papel, 80mm) auto; margin: 0 }
       html, body { background: #fff !important; color: #000 !important }
@@ -37,23 +41,24 @@
 </head>
 
 <body class="min-h-[100svh] bg-stone-950 font-body text-stone-200">
-  <header class="border-b border-white/10">
-    <div class="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3">
-      <img src="/fotos/logo-88.webp" width="40" height="40" alt="" class="h-10 w-10 rounded-full">
-      <h1 class="font-display text-xl font-extrabold text-white">Painel de pedidos</h1>
-      <span id="con" role="status" class="ml-auto inline-flex items-center gap-2 rounded-full bg-stone-800 px-3 py-1 text-sm font-bold text-stone-300"><span class="h-2 w-2 rounded-full bg-stone-500"></span>Desconectado</span>
-      <button id="sair" type="button" class="hidden min-h-[44px] rounded-xl px-3 text-sm font-bold text-stone-300 underline hover:text-white">Sair</button>
+  <header class="border-b border-white/10 bg-stone-950/95">
+    <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+      <img src="/fotos/logo-88.webp" width="40" height="40" alt="" class="h-10 w-10 shrink-0 rounded-full">
+      <h1 class="min-w-0 truncate font-display text-lg font-extrabold text-white sm:text-xl"><span class="sm:hidden">Pedidos</span><span class="hidden sm:inline">Painel de pedidos</span></h1>
+      <span id="con" role="status" class="ml-auto inline-flex shrink-0 items-center gap-2 rounded-full bg-stone-800 px-3 py-1 text-sm font-bold text-stone-300"><span class="h-2 w-2 rounded-full bg-stone-500"></span>Desconectado</span>
+      <button id="sair" type="button" class="hidden min-h-[44px] shrink-0 rounded-xl px-3 text-sm font-bold text-stone-300 ring-1 ring-white/10 transition hover:bg-stone-800 hover:text-white">Sair</button>
     </div>
   </header>
 
-  <main class="mx-auto max-w-3xl px-4 py-6">
-    <section id="semConfig" class="hidden rounded-2xl bg-stone-900 p-5">
+  <main class="mx-auto max-w-6xl px-4 py-5 sm:py-6">
+    <section id="semConfig" class="mx-auto hidden max-w-xl rounded-2xl bg-stone-900 p-5">
       <h2 class="font-display text-lg font-extrabold text-white">Banco de pedidos não configurado</h2>
       <p class="mt-2">Preencha <code>pedidos-config.js</code> com a URL e a chave pública do projeto Supabase da loja. O passo a passo está em <code>supabase/LEIA-ME.md</code>.</p>
     </section>
 
-    <form id="login" class="mx-auto hidden max-w-sm rounded-2xl bg-stone-900 p-5" novalidate>
-      <h2 class="font-display text-lg font-extrabold text-white">Entrar</h2>
+    <form id="login" class="mx-auto mt-6 hidden max-w-sm rounded-2xl bg-stone-900 p-5 sm:mt-12" novalidate>
+      <h2 class="font-display text-xl font-extrabold text-white">Entrar no painel</h2>
+      <p class="mt-1 text-sm text-stone-400">Use o login da equipe da loja.</p>
       <label class="mt-4 block text-sm font-bold text-stone-300">E-mail<input id="email" name="email" type="email" autocomplete="username" required class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-red-400"></label>
       <label class="mt-3 block text-sm font-bold text-stone-300">Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-red-400"></label>
       <p id="loginErro" role="alert" class="mt-3 min-h-[1.25rem] text-sm font-bold text-rose-400"></p>
@@ -61,67 +66,86 @@
     </form>
 
     <div id="app" class="hidden">
-      <div id="ativar" class="mb-4 hidden rounded-2xl bg-amber-400 p-4 text-black">
-        <p class="font-extrabold">O navegador bloqueou o som e a voz.</p>
-        <button id="ativarBtn" type="button" class="mt-2 min-h-[44px] rounded-xl bg-black px-4 font-extrabold text-white active:scale-[.97]">Ativar som e voz</button>
+      <!-- avisos que pedem ação: sempre no topo -->
+      <div id="ativar" class="mb-4 hidden flex-wrap items-center gap-3 rounded-2xl bg-amber-400 p-4 text-black [&:not(.hidden)]:flex">
+        <svg aria-hidden="true" viewBox="0 0 24 24" class="h-6 w-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m23 9-6 6"/><path d="m17 9 6 6"/></svg>
+        <p class="flex-1 font-extrabold">O navegador bloqueou o som e a voz.</p>
+        <button id="ativarBtn" type="button" class="min-h-[44px] rounded-xl bg-black px-4 font-extrabold text-white active:scale-[.97]">Ativar som e voz</button>
       </div>
+      <p id="usbErro" role="alert" class="mb-4 hidden rounded-2xl bg-rose-600 p-4 font-extrabold text-white"></p>
 
-      <section aria-labelledby="lojaT" class="mb-4 rounded-2xl bg-stone-900 p-4">
-        <h2 id="lojaT" class="text-sm font-bold text-stone-400">Loja no site</h2>
-        <p id="lojaSt" role="status" class="mt-1 flex items-center gap-2 font-display text-2xl font-extrabold text-white"><span class="h-3 w-3 rounded-full bg-stone-500"></span>Carregando…</p>
-        <p id="lojaSub" class="text-sm text-stone-400"></p>
-        <div id="modos" class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <button type="button" data-modo="auto" aria-pressed="false" class="min-h-[48px] rounded-xl bg-stone-800 px-3 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97] aria-pressed:bg-white aria-pressed:text-black">Horário automático</button>
-          <button type="button" data-modo="aberta" aria-pressed="false" class="min-h-[48px] rounded-xl bg-stone-800 px-3 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97] aria-pressed:bg-emerald-500 aria-pressed:text-black">Abrir agora</button>
-          <button type="button" data-modo="fechada" aria-pressed="false" class="min-h-[48px] rounded-xl bg-stone-800 px-3 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97] aria-pressed:bg-rose-500 aria-pressed:text-black">Fechar agora</button>
-          <button type="button" data-modo="pausada" aria-pressed="false" class="min-h-[48px] rounded-xl bg-stone-800 px-3 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97] aria-pressed:bg-amber-400 aria-pressed:text-black">Pausar</button>
-        </div>
-        <label class="mt-3 flex min-h-[44px] items-center gap-2 text-sm font-bold">Pausar por
-          <select id="pausaMin" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">1 hora</option><option value="0">até eu retomar</option></select></label>
-        <p id="lojaErro" role="alert" class="mt-2 min-h-[1.25rem] text-sm font-bold text-rose-400"></p>
-      </section>
-
-      <section aria-label="Impressão" class="rounded-2xl bg-stone-900 p-4">
-        <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <label class="flex min-h-[44px] cursor-pointer items-center gap-2 font-bold text-white"><input id="auto" type="checkbox" class="h-5 w-5 accent-red-600">Imprimir automaticamente</label>
-          <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold">Papel
-            <select id="papel" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="80">80 mm</option><option value="58">58 mm</option></select></label>
-          <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold">Impressora
-            <select id="modoImp" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="windows">Pelo Windows (driver)</option><option value="local">Programa de impressão (Text Only)</option><option value="usb">USB direto (WinUSB)</option></select></label>
-          <label id="formatoBox" class="hidden flex min-h-[44px] items-center gap-2 text-sm font-bold">Formato
-            <select id="formato" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="imagem">Imagem (acentos e QR)</option><option value="texto">Só texto</option></select></label>
-          <span id="localBox" class="hidden min-h-[44px] items-center text-sm font-bold"><span id="localSt" role="status"></span></span>
-          <div id="usbBox" class="hidden flex flex-wrap items-center gap-2">
-            <button id="usbBtn" type="button" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Conectar impressora USB</button>
-            <span id="usbSt" role="status" class="text-sm font-bold"></span>
+      <div class="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6">
+        <!-- pedidos: o principal da tela -->
+        <section aria-labelledby="pedT" class="order-2 lg:order-none">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 id="pedT" class="font-display text-xl font-extrabold text-white">Pedidos de hoje</h2>
+            <span id="cont" class="text-sm text-stone-400"></span>
+            <div id="resumo" class="flex flex-wrap gap-2 sm:ml-auto"></div>
           </div>
-          <label class="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold"><input id="som" type="checkbox" class="h-5 w-5 accent-red-600">Som ao chegar</label>
-          <label class="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold"><input id="voz" type="checkbox" class="h-5 w-5 accent-red-600">Voz ao chegar</label>
-          <label class="flex min-h-[44px] items-center gap-2 text-sm font-bold">Voz
-            <select id="vozSel" class="max-w-[16rem] min-h-[44px] rounded-xl bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="">Automática</option></select></label>
-          <div class="ml-auto flex gap-2">
-            <button id="testeVoz" type="button" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Testar voz</button>
-            <button id="teste" type="button" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Imprimir teste</button>
+          <ul id="lista" class="mt-3 space-y-3"></ul>
+          <div id="vazio" class="mt-3 hidden rounded-2xl bg-stone-900 px-5 py-10 text-center">
+            <svg aria-hidden="true" viewBox="0 0 24 24" class="mx-auto h-8 w-8 text-stone-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            <p class="mt-3 font-bold text-white">Nenhum pedido nas últimas 12 horas.</p>
+            <p class="mt-1 text-sm text-stone-400">Os pedidos novos aparecem aqui sozinhos, com som e voz.</p>
           </div>
-        </div>
-        <p id="usbErro" role="alert" class="mt-3 hidden rounded-xl bg-rose-600 p-3 font-extrabold text-white"></p>
-        <p id="vozDica" class="mt-3 hidden text-sm text-amber-300"></p>
-        <p class="mt-3 text-sm text-stone-400">Deixe esta página aberta durante o expediente, em um único computador. Para imprimir sem a janela de confirmação, abra pelo atalho com <code>--kiosk-printing</code> (veja o guia).</p>
-      </section>
+        </section>
 
-      <div class="mt-6 flex items-end justify-between gap-3">
-        <h2 class="font-display text-xl font-extrabold text-white">Pedidos de hoje</h2>
-        <span id="cont" class="text-sm text-stone-400"></span>
+        <aside aria-label="Loja e configurações" class="contents lg:flex lg:flex-col lg:gap-4">
+          <section aria-labelledby="lojaT" class="order-1 rounded-2xl bg-stone-900 p-4">
+            <h2 id="lojaT" class="text-sm font-bold text-stone-400">Loja no site</h2>
+            <p id="lojaSt" role="status" class="mt-1 flex items-center gap-2 font-display text-2xl font-extrabold text-white"><span class="h-3 w-3 rounded-full bg-stone-500"></span>Carregando…</p>
+            <p id="lojaSub" class="mt-0.5 text-sm text-stone-400"></p>
+            <div id="modos" class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2">
+              <button type="button" data-modo="auto" aria-pressed="false" class="min-h-[48px] rounded-xl bg-stone-800 px-3 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97] aria-pressed:bg-white aria-pressed:text-black">Horário automático</button>
+              <button type="button" data-modo="aberta" aria-pressed="false" class="min-h-[48px] rounded-xl bg-stone-800 px-3 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97] aria-pressed:bg-emerald-500 aria-pressed:text-black">Abrir agora</button>
+              <button type="button" data-modo="fechada" aria-pressed="false" class="min-h-[48px] rounded-xl bg-stone-800 px-3 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97] aria-pressed:bg-rose-500 aria-pressed:text-black">Fechar agora</button>
+              <button type="button" data-modo="pausada" aria-pressed="false" class="min-h-[48px] rounded-xl bg-stone-800 px-3 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97] aria-pressed:bg-amber-400 aria-pressed:text-black">Pausar</button>
+            </div>
+            <label class="mt-3 flex min-h-[44px] items-center justify-between gap-3 text-sm font-bold">Pausar por
+              <select id="pausaMin" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">1 hora</option><option value="0">até eu retomar</option></select></label>
+            <p id="lojaErro" role="alert" class="mt-1 text-sm font-bold text-rose-400 empty:hidden"></p>
+          </section>
+
+          <section aria-labelledby="impT" class="order-3 rounded-2xl bg-stone-900 p-4">
+            <h2 id="impT" class="flex items-center gap-2 font-display text-lg font-extrabold text-white">
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="h-5 w-5 text-stone-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>Impressão</h2>
+            <label class="mt-2 flex min-h-[44px] cursor-pointer items-center gap-3 font-bold text-white"><input id="auto" type="checkbox" class="h-5 w-5 accent-red-600">Imprimir automaticamente</label>
+            <label class="mt-2 block text-sm font-bold text-stone-300">Impressora
+              <select id="modoImp" class="mt-1 min-h-[44px] w-full rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="windows">Pelo Windows (driver)</option><option value="local">Programa de impressão (Text Only)</option><option value="usb">USB direto (WinUSB)</option></select></label>
+            <div class="mt-3 grid grid-cols-2 gap-3">
+              <label class="block text-sm font-bold text-stone-300">Papel
+                <select id="papel" class="mt-1 min-h-[44px] w-full rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="80">80 mm</option><option value="58">58 mm</option></select></label>
+              <label id="formatoBox" class="hidden text-sm font-bold text-stone-300">Formato
+                <select id="formato" class="mt-1 min-h-[44px] w-full rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="imagem">Imagem</option><option value="texto">Só texto</option></select></label>
+            </div>
+            <span id="localBox" class="mt-3 hidden min-h-[44px] items-center rounded-xl bg-stone-800/60 px-3 py-2 text-sm font-bold"><span id="localSt" role="status"></span></span>
+            <div id="usbBox" class="mt-3 hidden flex-wrap items-center gap-2 [&:not(.hidden)]:flex">
+              <button id="usbBtn" type="button" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Conectar impressora USB</button>
+              <span id="usbSt" role="status" class="text-sm font-bold"></span>
+            </div>
+            <button id="teste" type="button" class="mt-3 min-h-[44px] w-full rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Imprimir teste</button>
+
+            <h2 class="mt-5 flex items-center gap-2 border-t border-white/10 pt-4 font-display text-lg font-extrabold text-white">
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="h-5 w-5 text-stone-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Aviso de pedido novo</h2>
+            <div class="mt-2 grid grid-cols-2 gap-3">
+              <label class="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-bold text-white"><input id="som" type="checkbox" class="h-5 w-5 accent-red-600">Som</label>
+              <label class="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-bold text-white"><input id="voz" type="checkbox" class="h-5 w-5 accent-red-600">Voz</label>
+            </div>
+            <label class="mt-2 block text-sm font-bold text-stone-300">Voz
+              <select id="vozSel" class="mt-1 min-h-[44px] w-full rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="">Automática</option></select></label>
+            <button id="testeVoz" type="button" class="mt-3 min-h-[44px] w-full rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Testar voz</button>
+            <p id="vozDica" class="mt-3 hidden text-sm text-amber-300"></p>
+            <p class="mt-4 text-xs leading-relaxed text-stone-400">Deixe esta página aberta durante o expediente, em um único computador. Para imprimir sem a janela de confirmação pelo Windows, abra pelo atalho com <code>--kiosk-printing</code> (veja o guia).</p>
+          </section>
+        </aside>
       </div>
-      <ul id="lista" class="mt-3 space-y-2"></ul>
-      <p id="vazio" class="mt-6 hidden text-center text-stone-400">Nenhum pedido nas últimas 12 horas.</p>
     </div>
   </main>
 
   <div id="recibo" aria-hidden="true"></div>
 
   <script>
-    var P = { sb: null, pedidos: {}, fila: [], imprimindo: false, ultimo: null, poll: 0, canal: null };
+    var P = { sb: null, vistos: {}, pedidos: {}, fila: [], imprimindo: false, ultimo: null, poll: 0, canal: null };
     var $ = function (i) { return document.getElementById(i) };
     /* tudo que vem do banco foi digitado por visitantes: sempre escapar */
     var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] }) };
@@ -384,27 +408,55 @@
     }
 
     /* ---- lista ---- */
+    var ICO = {
+      imp: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/>',
+      ok: '<path d="M20 6 9 17l-5-5"/>',
+      relogio: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+      x: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+      zap: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>'
+    };
+    function ico(n, c) { return '<svg aria-hidden="true" viewBox="0 0 24 24" class="' + (c || "h-4 w-4") + ' shrink-0" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">' + ICO[n] + '</svg>' }
+    var BTN = "inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm sm:px-4 font-extrabold transition active:scale-[.97] ";
     function desenhar() {
       var l = Object.keys(P.pedidos).map(function (k) { return P.pedidos[k] }).sort(function (a, b) { return b.id - a.id });
       $("vazio").classList.toggle("hidden", l.length > 0);
       $("cont").textContent = l.length ? l.length + (l.length === 1 ? " pedido" : " pedidos") : "";
+      var n = { fila: 0, pix: 0, ok: 0 };
+      l.forEach(function (p) { var e = situacao(p)[2]; if (e in n) n[e]++ });
+      $("resumo").innerHTML = (n.fila ? '<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 text-sm font-extrabold text-black">' + ico("imp") + n.fila + ' a imprimir</span>' : '')
+        + (n.pix ? '<span class="inline-flex items-center gap-1.5 rounded-full bg-sky-400/15 px-3 py-1 text-sm font-bold text-sky-300">' + ico("relogio") + n.pix + ' aguardando Pix</span>' : '')
+        + (n.ok ? '<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/10 px-3 py-1 text-sm font-bold text-emerald-300">' + ico("ok") + n.ok + (n.ok === 1 ? ' impresso' : ' impressos') + '</span>' : '');
       $("lista").innerHTML = l.map(function (p) {
-        return '<li class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-stone-900 p-4">'
-          + '<span class="font-display text-2xl font-extrabold text-white">#' + esc(p.numero) + '</span>'
-          + '<span class="min-w-0 flex-1"><b class="flex min-w-0 items-center gap-2 text-white"><span class="truncate">' + esc(p.nome) + '</span>' + (p.teste ? '<span class="shrink-0 rounded-md bg-amber-400 px-1.5 text-xs font-extrabold text-black">TESTE</span>' : '') + '</b>'
-          + '<span class="block text-sm text-stone-400">' + hora(p.criado_em) + ' · ' + (p.tipo === "retirada" ? "Retirada" : "Entrega") + ' · ' + R(p.total) + ' · ' + esc(p.pagamento) + (p.pix_status === "pago" ? ' <b class="text-emerald-400">pago</b>' : '') + (zap(p.telefone) ? ' · <a class="font-bold text-green-400 underline hover:text-white" href="https://wa.me/' + zap(p.telefone) + '" target="_blank" rel="noopener">WhatsApp do cliente</a>' : '') + '</span></span>'
-          + '<span class="text-sm ' + situacao(p)[0] + '">' + situacao(p)[1] + '</span>'
-          + '<button type="button" data-id="' + esc(p.id) + '" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">' + (p.impresso_em ? 'Imprimir de novo' : 'Imprimir') + '</button></li>';
+        var st = situacao(p), e = st[2], fila = e === "fila", morto = e === "nao";
+        var anel = fila ? "ring-2 ring-amber-400/80" : e === "pix" ? "ring-1 ring-sky-400/40" : "ring-1 ring-white/5";
+        var pill = { fila: "bg-amber-400 text-black", pix: "bg-sky-400/15 text-sky-300", ok: "bg-emerald-400/10 text-emerald-300", nao: "bg-stone-800 text-stone-400" }[e];
+        var icone = { fila: "imp", pix: "relogio", ok: "ok", nao: "x" }[e];
+        var novo = fila && !P.vistos[p.id] && Date.now() - new Date(p.pago_em || p.criado_em) < 120000; P.vistos[p.id] = 1;
+        return '<li class="rounded-2xl bg-stone-900 p-4 ' + anel + (morto ? ' opacity-60' : '') + (novo ? ' chegou' : '') + '">'
+          + '<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">'
+          + '<div class="min-w-0 flex-1">'
+          + '<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">'
+          + '<span class="font-display text-2xl font-extrabold tabular-nums text-white">#' + esc(p.numero) + '</span>'
+          + '<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-extrabold ' + pill + '">' + ico(icone) + st[1] + '</span>'
+          + (p.teste ? '<span class="rounded-md bg-amber-400/15 px-1.5 py-0.5 text-xs font-extrabold text-amber-300">TESTE</span>' : '')
+          + '</div>'
+          + '<p class="mt-1.5 break-words font-bold text-white">' + esc(p.nome) + '</p>'
+          + '<p class="mt-0.5 text-sm text-stone-400"><span class="tabular-nums">' + hora(p.criado_em) + '</span> · ' + (p.tipo === "retirada" ? "Retirada" : "Entrega") + ' · <b class="tabular-nums text-stone-200">' + R(p.total) + '</b> · ' + esc(p.pagamento) + (p.pix_status === "pago" ? ' <b class="text-emerald-400">pago</b>' : '') + '</p>'
+          + '</div>'
+          + '<div class="flex gap-2 sm:shrink-0">'
+          + (zap(p.telefone) ? '<a class="' + BTN + 'flex-1 bg-stone-800 text-green-400 ring-1 ring-white/10 hover:bg-stone-700 hover:text-green-300 sm:flex-none" href="https://wa.me/' + zap(p.telefone) + '" target="_blank" rel="noopener" aria-label="WhatsApp do cliente ' + esc(p.nome) + '">' + ico("zap") + 'WhatsApp</a>' : '')
+          + '<button type="button" data-id="' + esc(p.id) + '" class="' + BTN + 'flex-1 sm:flex-none ' + (fila ? 'bg-red-600 text-white hover:brightness-110' : 'bg-stone-800 text-white ring-1 ring-white/10 hover:bg-stone-700') + '">' + ico("imp") + (p.impresso_em ? 'Imprimir de novo' : 'Imprimir') + '</button>'
+          + '</div></div></li>';
       }).join("");
     }
     function zap(t) { var d = String(t || "").replace(/\D/g, ""); return d.length === 10 || d.length === 11 ? "55" + d : d.length === 12 || d.length === 13 ? d : "" }
     /* Pix pelo Mercado Pago só vai para a cozinha depois de pago; dinheiro e cartão vão na hora */
     function liberado(p) { return !p.pix_status || p.pix_status === "pago" }
     function situacao(p) {
-      if (p.impresso_em) return ["text-emerald-400", "Impresso às " + hora(p.impresso_em)];
-      if (p.pix_status === "pendente") return ["font-bold text-sky-300", "Aguardando Pix"];
-      if (p.pix_status && p.pix_status !== "pago") return ["text-stone-500", "Pix não pago"];
-      return ["font-bold text-amber-300", "Aguardando impressão"];
+      if (p.impresso_em) return ["text-emerald-400", "Impresso às " + hora(p.impresso_em), "ok"];
+      if (p.pix_status === "pendente") return ["font-bold text-sky-300", "Aguardando Pix", "pix"];
+      if (p.pix_status && p.pix_status !== "pago") return ["text-stone-500", "Pix não pago", "nao"];
+      return ["font-bold text-amber-300", "Aguardando impressão", "fila"];
     }
     function chegou(p) {
       if ($("som").checked) bip();
