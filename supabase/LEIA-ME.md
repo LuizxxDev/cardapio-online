@@ -1,8 +1,8 @@
 # Impressão automática de pedidos
 
-Cada pedido enviado pelo cardápio é gravado no banco da loja. O painel em `/painel`, aberto no computador ligado à impressora térmica, recebe o pedido e imprime na hora. Se o banco não estiver configurado ou falhar, o cardápio continua funcionando só pelo WhatsApp.
+Cada pedido enviado pelo cardápio é gravado no banco da loja. O painel em `/painel`, aberto no computador ligado à impressora térmica, recebe o pedido e imprime na hora. O pedido não passa mais pelo WhatsApp. Se o banco não estiver configurado, o cardápio volta a mandar os pedidos pelo WhatsApp. Se o envio falhar, o cliente vê o aviso e pode tentar de novo ou mandar pelo WhatsApp.
 
-O comprovante sai com a frase **"Confirme o pedido #NNNN no WhatsApp antes de preparar"**. O pedido é gravado quando o cliente toca em "Enviar pelo WhatsApp", mas ele pode desistir antes de mandar a mensagem. Prepare só o que chegou na conversa.
+O comprovante termina com o que falta fazer: **RECEBER R$ X NA ENTREGA** (ou **NO BALCÃO**), **PAGO NO PIX** ou, quando o cliente não compartilhou a localização, **TAXA A CONFIRMAR · CHAMAR O CLIENTE**. Na lista do painel, o link **WhatsApp do cliente** abre a conversa com ele.
 
 ## 1. Criar o banco (uma vez)
 
@@ -74,7 +74,7 @@ Com `pixOnline: true` no `index.html`, o Pix é cobrado pelo Mercado Pago:
 3. O cliente paga no app do banco. O Mercado Pago avisa a função, que confere o pagamento direto na API antes de marcar como **pago**.
 4. Só então o painel fala e imprime. O comprovante sai com **PAGO NO PIX**.
 
-Dinheiro, cartão de crédito e cartão de débito continuam iguais: imprimem na hora, com o aviso para confirmar no WhatsApp.
+Dinheiro, cartão de crédito e cartão de débito imprimem e são anunciados na hora.
 
 **Configuração (uma vez):**
 

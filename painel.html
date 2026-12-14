@@ -138,7 +138,7 @@
         + '<div class="r-c r-n">#' + esc(p.numero) + '</div>'
         + '<div class="r-c r-k">' + (p.tipo === "retirada" ? "RETIRADA NO BALCÃO" : "ENTREGA") + '</div>'
         + '<div class="r-c">' + data(p.criado_em) + '</div>'
-        + (p.pix_status === "pago" ? '<div class="r-av">PAGO NO PIX · ' + R(p.total) + '</div>' : p.pix_status ? '<div class="r-av">PIX NÃO CONFIRMADO · NÃO PREPARAR</div>' : '<div class="r-av">Confirme o pedido #' + esc(p.numero) + ' no WhatsApp antes de preparar</div>')
+        + (p.pix_status === "pago" ? '<div class="r-av">PAGO NO PIX · ' + R(p.total) + '</div>' : p.pix_status ? '<div class="r-av">PIX NÃO CONFIRMADO · NÃO PREPARAR</div>' : (p.tipo === "entrega" && p.taxa == null ? '<div class="r-av">TAXA A CONFIRMAR · CHAMAR O CLIENTE</div>' : '<div class="r-av">RECEBER ' + R(p.total) + (p.tipo === "retirada" ? ' NO BALCÃO' : ' NA ENTREGA') + '</div>'))
         + '<div class="r-l"></div>' + it
         + (p.observacao ? '<div class="r-l"></div><div><b>Obs:</b> ' + esc(p.observacao) + '</div>' : '')
         + '<div class="r-l"></div><div class="r-i" style="font-weight:400"><span>Subtotal</span><span>' + R(p.subtotal) + '</span></div>'
@@ -184,11 +184,12 @@
         return '<li class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-stone-900 p-4">'
           + '<span class="font-display text-2xl font-extrabold text-white">#' + esc(p.numero) + '</span>'
           + '<span class="min-w-0 flex-1"><b class="flex min-w-0 items-center gap-2 text-white"><span class="truncate">' + esc(p.nome) + '</span>' + (p.teste ? '<span class="shrink-0 rounded-md bg-amber-400 px-1.5 text-xs font-extrabold text-black">TESTE</span>' : '') + '</b>'
-          + '<span class="block text-sm text-stone-400">' + hora(p.criado_em) + ' · ' + (p.tipo === "retirada" ? "Retirada" : "Entrega") + ' · ' + R(p.total) + ' · ' + esc(p.pagamento) + (p.pix_status === "pago" ? ' <b class="text-emerald-400">pago</b>' : '') + '</span></span>'
+          + '<span class="block text-sm text-stone-400">' + hora(p.criado_em) + ' · ' + (p.tipo === "retirada" ? "Retirada" : "Entrega") + ' · ' + R(p.total) + ' · ' + esc(p.pagamento) + (p.pix_status === "pago" ? ' <b class="text-emerald-400">pago</b>' : '') + (zap(p.telefone) ? ' · <a class="font-bold text-green-400 underline hover:text-white" href="https://wa.me/' + zap(p.telefone) + '" target="_blank" rel="noopener">WhatsApp do cliente</a>' : '') + '</span></span>'
           + '<span class="text-sm ' + situacao(p)[0] + '">' + situacao(p)[1] + '</span>'
           + '<button type="button" data-id="' + esc(p.id) + '" class="min-h-[44px] rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">' + (p.impresso_em ? 'Imprimir de novo' : 'Imprimir') + '</button></li>';
       }).join("");
     }
+    function zap(t) { var d = String(t || "").replace(/\D/g, ""); return d.length === 10 || d.length === 11 ? "55" + d : d.length === 12 || d.length === 13 ? d : "" }
     /* Pix pelo Mercado Pago só vai para a cozinha depois de pago; dinheiro e cartão vão na hora */
     function liberado(p) { return !p.pix_status || p.pix_status === "pago" }
     function situacao(p) {
