@@ -812,6 +812,14 @@
         o.tot = d.total; salvarPix(); if (lastOrder === o) { doneScreen(); vigiarPix() }
       }).catch(function (e) { o.gerando = false; o.pixErro = e.message || "Não foi possível gerar o Pix agora."; if (lastOrder === o) doneScreen() });
     }
+    /* prazo do Pix: contagem na tela e, ao zerar, aviso de tempo excedido (o servidor confirma em seguida) */
+    function pixFalta(m) { return new Date(m.expira).getTime() - Date.now() }
+    function pixTempoTxt(m) { var t = Math.max(0, Math.ceil(pixFalta(m) / 1000)); return Math.floor(t / 60) + ":" + ("0" + t % 60).slice(-2) }
+    setInterval(function () {
+      var o = lastOrder, m = o && o.mp; if (!m || m.status !== "pendente" || !m.expira) return;
+      var el = $("pixTempo"); if (el) el.textContent = pixTempoTxt(m);
+      if (pixFalta(m) <= 0 && !m.venceu) { m.venceu = true; if ($("pixmp")) doneScreen() }
+    }, 1000);
     function vigiarPix() {
       clearTimeout(vigiarPix.t); var o = lastOrder;
       if (!o || !o.mp || o.mp.status !== "pendente") return;
@@ -828,10 +836,14 @@
       if (o.pixErro) return '<div id="pixmp" role="alert" class="mt-5 rounded-2xl bg-rose-500/10 p-4 text-left ring-1 ring-rose-500/40"><p class="font-extrabold text-rose-300">' + esc(o.pixErro) + '</p><button type="button" class="' + C.send + '" onclick="pagarPix()">Tentar de novo</button></div>';
       if (!m) return "";
       if (m.status === "pago") return '<div id="pixmp" role="status" class="mt-5 rounded-2xl bg-green-500/10 p-5 ring-2 ring-green-500"><span class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-green-500 text-black">' + ic("ok", "h-8 w-8") + '</span><p class="mt-3 font-display text-2xl font-extrabold">Pagamento confirmado</p><p class="mt-1 text-stone-300">O pedido #' + o.id + ' já foi para a cozinha.</p></div>';
-      if (m.status !== "pendente") return '<div id="pixmp" role="alert" class="mt-5 rounded-2xl bg-stone-900 p-4 text-left ring-1 ring-white/10"><p class="font-extrabold">' + (m.status === "expirado" ? "O Pix expirou sem pagamento." : "O pagamento não foi concluído.") + '</p><p class="mt-1 text-sm text-stone-300">O pedido não foi para a cozinha. Gere um novo Pix ou volte e escolha outra forma de pagamento.</p><button type="button" class="' + C.send + '" onclick="pagarPix()">Gerar novo Pix</button></div>';
+      var venceu = m.status === "expirado" || (m.status === "pendente" && pixFalta(m) <= 0);
+      if (m.status !== "pendente" || venceu) return '<div id="pixmp" role="alert" class="mt-5 rounded-2xl bg-rose-500/10 p-4 text-left ring-1 ring-rose-500/40"><p class="flex items-center gap-2 font-extrabold text-rose-300">' + ic("clock", "h-5 w-5") + (venceu ? "Tempo de pagamento excedido" : "O pagamento não foi concluído.") + '</p><p class="mt-1 text-sm text-stone-300">' + (venceu ? "O Pix venceu sem pagamento, então o pedido foi cancelado e não foi para a cozinha." : "O pedido não foi para a cozinha.") + ' Gere um novo Pix ou volte e escolha outra forma de pagamento.</p>'
+        + (m.status === "pendente" ? '<p class="mt-2 text-sm text-stone-400">Se você pagou agora há pouco, aguarde nesta tela: a confirmação ainda pode chegar.</p>' : '')
+        + '<button type="button" class="' + C.send + '" onclick="pagarPix()">Gerar novo Pix</button></div>';
       var ate = new Date(m.expira).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Belem" });
       return '<div id="pixmp" class="mt-5 rounded-2xl bg-stone-900 p-4 text-left ring-1 ring-white/10"><p class="flex items-center gap-2 font-extrabold">' + ic("pix", "h-5 w-5 text-[#32BCAD]") + 'Pague com Pix · <span class="num">' + R(o.tot) + '</span></p>'
-        + '<p class="mt-1 text-sm text-stone-400">Copie o código e cole em <b class="text-stone-200">Pix copia e cola</b> no app do seu banco. Válido até ' + ate + '.</p>'
+        + '<p class="mt-1 text-sm text-stone-400">Copie o código e cole em <b class="text-stone-200">Pix copia e cola</b> no app do seu banco.</p>'
+        + '<p class="mt-3 flex items-center justify-between gap-3 rounded-xl bg-stone-800 px-3 py-2 text-sm"><span class="flex items-center gap-2 font-bold text-stone-200">' + ic("clock", "h-4 w-4 text-amber-300") + 'Tempo para pagar</span><span class="text-right"><b id="pixTempo" class="num text-base text-white">' + pixTempoTxt(m) + '</b><small class="block text-xs text-stone-400">até ' + ate + '</small></span></p>'
         + '<button type="button" class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#32BCAD] py-4 text-base font-extrabold text-stone-950 transition hover:brightness-110 active:scale-[.97]" onclick="copyTxt(lastOrder.mp.qr,this)">' + ic("copy") + 'Copiar código Pix</button>'
         + (/^[A-Za-z0-9+\/=]+$/.test(m.qr64 || "") ? '<img src="data:image/png;base64,' + m.qr64 + '" width="200" height="200" alt="QR code do Pix no valor de ' + R(o.tot) + '" class="mx-auto mt-4 rounded-xl bg-white p-2">' : '')
         + '<p role="status" class="mt-4 flex items-center justify-center gap-2 text-sm font-bold text-amber-300"><span class="h-4 w-4 animate-spin rounded-full border-2 border-amber-300/30 border-t-amber-300 motion-reduce:animate-none"></span>Aguardando o pagamento…</p>'

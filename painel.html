@@ -83,6 +83,7 @@
             <div id="resumo" class="flex flex-wrap gap-2 sm:ml-auto"></div>
           </div>
           <ul id="lista" class="mt-3 space-y-3"></ul>
+          <button id="verNaoPagos" type="button" aria-pressed="false" class="mt-3 hidden min-h-[44px] rounded-xl px-3 text-sm font-bold text-stone-400 underline underline-offset-2 transition hover:bg-stone-900 hover:text-white"></button>
           <div id="vazio" class="mt-3 hidden rounded-2xl bg-stone-900 px-5 py-10 text-center">
             <svg aria-hidden="true" viewBox="0 0 24 24" class="mx-auto h-8 w-8 text-stone-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
             <p class="mt-3 font-bold text-white">Nenhum pedido nas últimas 12 horas.</p>
@@ -145,7 +146,7 @@
   <div id="recibo" aria-hidden="true"></div>
 
   <script>
-    var P = { sb: null, vistos: {}, abertos: {}, pedidos: {}, fila: [], imprimindo: false, ultimo: null, poll: 0, canal: null };
+    var P = { sb: null, vistos: {}, abertos: {}, vencidos: {}, verNaoPagos: false, pedidos: {}, fila: [], imprimindo: false, ultimo: null, poll: 0, canal: null };
     var $ = function (i) { return document.getElementById(i) };
     /* tudo que vem do banco foi digitado por visitantes: sempre escapar */
     var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] }) };
@@ -454,8 +455,14 @@
     }
     var BTN = "inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm sm:px-4 font-extrabold transition active:scale-[.97] ";
     function desenhar() {
-      var l = Object.keys(P.pedidos).map(function (k) { return P.pedidos[k] }).sort(function (a, b) { return b.id - a.id });
+      var todos = Object.keys(P.pedidos).map(function (k) { return P.pedidos[k] }).sort(function (a, b) { return b.id - a.id });
+      todos.forEach(function (p) { P.vencidos[p.id] = p.pix_status === "pendente" && vencido(p) });
+      var naoPagos = todos.filter(function (p) { return situacao(p)[2] === "nao" }).length;
+      var l = P.verNaoPagos ? todos : todos.filter(function (p) { return situacao(p)[2] !== "nao" });
       $("vazio").classList.toggle("hidden", l.length > 0);
+      $("verNaoPagos").classList.toggle("hidden", !naoPagos);
+      $("verNaoPagos").setAttribute("aria-pressed", P.verNaoPagos ? "true" : "false");
+      $("verNaoPagos").textContent = P.verNaoPagos ? "Esconder Pix não pagos" : naoPagos + (naoPagos === 1 ? " Pix não pago escondido · mostrar" : " Pix não pagos escondidos · mostrar");
       $("cont").textContent = l.length ? l.length + (l.length === 1 ? " pedido" : " pedidos") : "";
       var n = { fila: 0, pix: 0, ok: 0 };
       l.forEach(function (p) { var e = situacao(p)[2]; if (e in n) n[e]++ });
@@ -493,9 +500,18 @@
     function zap(t) { var d = String(t || "").replace(/\D/g, ""); return d.length === 10 || d.length === 11 ? "55" + d : d.length === 12 || d.length === 13 ? d : "" }
     /* Pix pelo Mercado Pago só vai para a cozinha depois de pago; dinheiro e cartão vão na hora */
     function liberado(p) { return !p.pix_status || p.pix_status === "pago" }
+    /* Pix tem prazo (30 min, na função pix): vencido sai da lista; se o pagamento cair depois, o pedido volta sozinho */
+    function vencido(p) { return !!p.pix_expira && new Date(p.pix_expira).getTime() <= Date.now() }
+    function faltaTxt(iso) { var m = Math.ceil((new Date(iso).getTime() - Date.now()) / 60000); return m <= 1 ? "menos de 1 min" : m + " min para pagar" }
+    function tickPix() {
+      var mudou = Object.keys(P.pedidos).some(function (k) { var p = P.pedidos[k]; return p.pix_status === "pendente" && vencido(p) !== !!P.vencidos[p.id] });
+      if (mudou) return desenhar();
+      [].forEach.call(document.querySelectorAll("#lista [data-expira]"), function (x) { x.textContent = faltaTxt(x.dataset.expira) });
+    }
     function situacao(p) {
       if (p.impresso_em) return ["text-emerald-400", "Impresso às " + hora(p.impresso_em), "ok"];
-      if (p.pix_status === "pendente") return ["font-bold text-sky-300", "Aguardando Pix", "pix"];
+      if (p.pix_status === "pendente" && vencido(p)) return ["text-stone-500", "Pix vencido", "nao"];
+      if (p.pix_status === "pendente") return ["font-bold text-sky-300", "Aguardando Pix" + (p.pix_expira ? ' · <span data-expira="' + esc(p.pix_expira) + '">' + faltaTxt(p.pix_expira) + '</span>' : ''), "pix"];
       if (p.pix_status && p.pix_status !== "pago") return ["text-stone-500", "Pix não pago", "nao"];
       return ["font-bold text-amber-300", "Aguardando impressão", "fila"];
     }
@@ -637,6 +653,8 @@
     $("ativarBtn").onclick = function () { $("ativar").classList.add("hidden"); bip(); falar("Som e voz ativados.") };
     $("modos").onclick = function (e) { var b = e.target.closest("button[data-modo]"); if (b) mudarLoja(b.dataset.modo) };
     setInterval(desenharLoja, 30000);
+    setInterval(tickPix, 15000);
+    $("verNaoPagos").onclick = function () { P.verNaoPagos = !P.verNaoPagos; desenhar() };
     $("papel").onchange = function () { pref("papel", this.value) };
     $("lista").onclick = function (e) {
       var d = e.target.closest("button[data-det]");
