@@ -145,7 +145,7 @@
   <div id="recibo" aria-hidden="true"></div>
 
   <script>
-    var P = { sb: null, vistos: {}, pedidos: {}, fila: [], imprimindo: false, ultimo: null, poll: 0, canal: null };
+    var P = { sb: null, vistos: {}, abertos: {}, pedidos: {}, fila: [], imprimindo: false, ultimo: null, poll: 0, canal: null };
     var $ = function (i) { return document.getElementById(i) };
     /* tudo que vem do banco foi digitado por visitantes: sempre escapar */
     var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] }) };
@@ -413,9 +413,45 @@
       ok: '<path d="M20 6 9 17l-5-5"/>',
       relogio: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
       x: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
-      zap: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>'
+      zap: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
+      seta: '<path d="m6 9 6 6 6-6"/>',
+      pino: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>'
     };
     function ico(n, c) { return '<svg aria-hidden="true" viewBox="0 0 24 24" class="' + (c || "h-4 w-4") + ' shrink-0" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">' + ICO[n] + '</svg>' }
+    /* detalhes do pedido no próprio cartão: o que preparar, onde entregar e como cobrar */
+    function aviso(p) {
+      if (p.pix_status === "pago") return ["bg-emerald-400/10 text-emerald-300", "Pago no Pix · " + R(p.total)];
+      if (p.pix_status === "pendente") return ["bg-sky-400/10 text-sky-300", "Aguardando o Pix · ainda não preparar"];
+      if (p.pix_status) return ["bg-stone-800 text-stone-300", "Pix não pago · não preparar"];
+      if (p.tipo === "entrega" && p.taxa == null) return ["bg-amber-400/15 text-amber-300", "Taxa de entrega a confirmar · chamar o cliente"];
+      return ["bg-stone-800 text-white", "Receber " + R(p.total) + (p.tipo === "retirada" ? " no balcão" : " na entrega")];
+    }
+    function linhaValor(l, v, forte) { return '<div class="flex justify-between gap-3' + (forte ? ' text-base font-extrabold text-white' : '') + '"><span>' + l + '</span><span class="tabular-nums">' + v + '</span></div>' }
+    function detalhes(p) {
+      var av = aviso(p), itens = Array.isArray(p.itens) ? p.itens : [];
+      var h = '<p class="rounded-xl px-3 py-2 text-sm font-extrabold ' + av[0] + '">' + esc(av[1]) + '</p>';
+      h += '<div class="mt-3 grid gap-4 sm:grid-cols-[minmax(0,1fr)_16rem]">';
+      h += '<div><h3 class="text-xs font-bold uppercase tracking-wide text-stone-400">Itens</h3><ul class="mt-1.5 space-y-2">' + (itens.length ? itens.map(function (i) {
+        return '<li><div class="flex justify-between gap-3 font-bold text-white"><span class="min-w-0 break-words"><span class="tabular-nums text-red-400">' + esc(i.q) + 'x</span> ' + esc(i.n) + '</span><span class="shrink-0 tabular-nums text-stone-300">' + R(i.t) + '</span></div>'
+          + (Array.isArray(i.ad) && i.ad.length ? '<p class="pl-6 text-sm text-stone-300">+ ' + esc(i.ad.join(", ")) + '</p>' : '')
+          + (i.obs ? '<p class="mt-0.5 pl-6 text-sm font-bold text-amber-300">Obs: ' + esc(i.obs) + '</p>' : '') + '</li>';
+      }).join("") : '<li class="text-sm text-stone-400">Sem itens.</li>') + '</ul>'
+        + (p.observacao ? '<p class="mt-3 rounded-xl bg-amber-400/10 px-3 py-2 text-sm font-bold text-amber-300">Observação do pedido: ' + esc(p.observacao) + '</p>' : '') + '</div>';
+      h += '<div class="space-y-4 text-sm text-stone-300">';
+      h += '<div><h3 class="text-xs font-bold uppercase tracking-wide text-stone-400">Valores</h3><div class="mt-1.5 space-y-0.5">'
+        + linhaValor("Subtotal", R(p.subtotal))
+        + (p.tipo === "entrega" ? linhaValor("Entrega", p.taxa == null ? "a confirmar" : p.taxa == 0 ? "Grátis" : R(p.taxa)) : '')
+        + linhaValor(p.taxa == null && p.tipo === "entrega" ? "Total sem entrega" : "Total", R(p.total), 1)
+        + '<p class="pt-1">' + esc(p.pagamento || "") + (p.pix_status === "pago" ? ' <b class="text-emerald-400">pago</b>' : '') + '</p>'
+        + (p.troco_para ? '<p class="font-bold text-white">Troco para ' + R(p.troco_para) + '</p><p class="font-bold text-amber-300">Levar ' + R(p.troco_para - p.total) + ' de troco</p>' : '') + '</div></div>';
+      h += '<div><h3 class="text-xs font-bold uppercase tracking-wide text-stone-400">' + (p.tipo === "retirada" ? "Retirada no balcão" : "Entrega") + '</h3><div class="mt-1.5 space-y-0.5">'
+        + (p.telefone ? '<p class="tabular-nums">' + esc(p.telefone) + '</p>' : '')
+        + (p.endereco ? '<p class="break-words text-white">' + esc(p.endereco) + '</p>' : '')
+        + (p.referencia ? '<p class="break-words">Ref.: ' + esc(p.referencia) + '</p>' : '')
+        + (p.mapa && MAPA_OK.test(p.mapa) ? '<a class="mt-1 inline-flex min-h-[44px] items-center gap-1.5 font-bold text-sky-300 underline underline-offset-2 hover:text-white" href="' + esc(p.mapa) + '" target="_blank" rel="noopener">' + ico("pino") + 'Ver no mapa</a>' : '')
+        + '</div></div>';
+      return h + '</div></div>';
+    }
     var BTN = "inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm sm:px-4 font-extrabold transition active:scale-[.97] ";
     function desenhar() {
       var l = Object.keys(P.pedidos).map(function (k) { return P.pedidos[k] }).sort(function (a, b) { return b.id - a.id });
@@ -431,6 +467,7 @@
         var anel = fila ? "ring-2 ring-amber-400/80" : e === "pix" ? "ring-1 ring-sky-400/40" : "ring-1 ring-white/5";
         var pill = { fila: "bg-amber-400 text-black", pix: "bg-sky-400/15 text-sky-300", ok: "bg-emerald-400/10 text-emerald-300", nao: "bg-stone-800 text-stone-400" }[e];
         var icone = { fila: "imp", pix: "relogio", ok: "ok", nao: "x" }[e];
+        var aberto = p.id in P.abertos ? P.abertos[p.id] : fila || e === "pix", did = "det-" + esc(p.id);
         var novo = fila && !P.vistos[p.id] && Date.now() - new Date(p.pago_em || p.criado_em) < 120000; P.vistos[p.id] = 1;
         return '<li class="rounded-2xl bg-stone-900 p-4 ' + anel + (morto ? ' opacity-60' : '') + (novo ? ' chegou' : '') + '">'
           + '<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">'
@@ -442,11 +479,15 @@
           + '</div>'
           + '<p class="mt-1.5 break-words font-bold text-white">' + esc(p.nome) + '</p>'
           + '<p class="mt-0.5 text-sm text-stone-400"><span class="tabular-nums">' + hora(p.criado_em) + '</span> · ' + (p.tipo === "retirada" ? "Retirada" : "Entrega") + ' · <b class="tabular-nums text-stone-200">' + R(p.total) + '</b> · ' + esc(p.pagamento) + (p.pix_status === "pago" ? ' <b class="text-emerald-400">pago</b>' : '') + '</p>'
+          + '<button type="button" data-det="' + esc(p.id) + '" aria-expanded="' + aberto + '" aria-controls="' + did + '" class="-ml-2 mt-1 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-bold text-stone-300 transition hover:bg-stone-800 hover:text-white">' + ico("seta", "h-4 w-4 transition-transform" + (aberto ? " rotate-180" : "")) + (aberto ? 'Esconder detalhes' : 'Ver detalhes do pedido') + '</button>'
           + '</div>'
           + '<div class="flex gap-2 sm:shrink-0">'
+
           + (zap(p.telefone) ? '<a class="' + BTN + 'flex-1 bg-stone-800 text-green-400 ring-1 ring-white/10 hover:bg-stone-700 hover:text-green-300 sm:flex-none" href="https://wa.me/' + zap(p.telefone) + '" target="_blank" rel="noopener" aria-label="WhatsApp do cliente ' + esc(p.nome) + '">' + ico("zap") + 'WhatsApp</a>' : '')
           + '<button type="button" data-id="' + esc(p.id) + '" class="' + BTN + 'flex-1 sm:flex-none ' + (fila ? 'bg-red-600 text-white hover:brightness-110' : 'bg-stone-800 text-white ring-1 ring-white/10 hover:bg-stone-700') + '">' + ico("imp") + (p.impresso_em ? 'Imprimir de novo' : 'Imprimir') + '</button>'
-          + '</div></div></li>';
+          + '</div></div>'
+          + (aberto ? '<div id="' + did + '" class="mt-2 border-t border-white/10 pt-4">' + detalhes(p) + '</div>' : '')
+          + '</li>';
       }).join("");
     }
     function zap(t) { var d = String(t || "").replace(/\D/g, ""); return d.length === 10 || d.length === 11 ? "55" + d : d.length === 12 || d.length === 13 ? d : "" }
@@ -597,7 +638,10 @@
     $("modos").onclick = function (e) { var b = e.target.closest("button[data-modo]"); if (b) mudarLoja(b.dataset.modo) };
     setInterval(desenharLoja, 30000);
     $("papel").onchange = function () { pref("papel", this.value) };
-    $("lista").onclick = function (e) { var b = e.target.closest("button[data-id]"); if (b && P.pedidos[b.dataset.id]) enfileirar(P.pedidos[b.dataset.id], true) };
+    $("lista").onclick = function (e) {
+      var d = e.target.closest("button[data-det]");
+      if (d) { var id = d.dataset.det; P.abertos[id] = d.getAttribute("aria-expanded") !== "true"; desenhar(); var n = $("lista").querySelector('button[data-det="' + id + '"]'); if (n) n.focus(); return }
+      var b = e.target.closest("button[data-id]"); if (b && P.pedidos[b.dataset.id]) enfileirar(P.pedidos[b.dataset.id], true) };
     $("teste").onclick = function () {
       enfileirar({ id: 0, numero: 1234, teste: true, tipo: "entrega", criado_em: new Date().toISOString(), nome: "Teste de impressão", telefone: "(91) 90000-0000", endereco: "Rua de Teste, 100 – Bairro", referencia: "Portão azul", mapa: "https://www.google.com/maps?q=-1.389095,-48.425463", itens: [{ q: 2, n: "X Bacon", ad: ["1x Ovo"], obs: "sem cebola", t: 44 }, { q: 1, n: "Coca Cola 1L", ad: [], obs: "", t: 10 }], observacao: "Caprichar no molho", subtotal: 54, taxa: 3, total: 57, pagamento: "Dinheiro", troco_para: 100 });
     };
