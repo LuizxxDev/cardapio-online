@@ -76,6 +76,9 @@ async function criar(req: Request) {
   const numero = Number.isInteger(b.numero) && b.numero >= 1000 && b.numero <= 9999 ? b.numero : 1000 + Math.floor(Math.random() * 9000);
   const nome = txt(b.nome, 80), telefone = txt(b.telefone, 20);
   if (!nome || !telefone) return resp(req, { erro: "Informe nome e telefone." }, 400);
+  // entrega sem localização não tem como conferir a taxa: obrigatória, como no site
+  if (b.tipo === "entrega" && !(typeof b.mapa === "string" && /^https:\/\/www\.google\.com\/maps\?q=-?[0-9.]+,-?[0-9.]+$/.test(b.mapa)))
+    return resp(req, { erro: "Para entrega, compartilhe sua localização. Se preferir não compartilhar, escolha Retirar no balcão." }, 400);
   const acesso = crypto.randomUUID(), expira = new Date(Date.now() + MINUTOS * 60_000);
   let ped: { id: number };
   try {

@@ -203,3 +203,13 @@ create policy "site cria pedido" on public.pedidos
 -- b) Authentication > Sign In / Providers: desligue "Allow new users to sign up".
 -- c) Rode a linha abaixo trocando o e-mail pelo do login criado:
 --    insert into public.equipe (user_id) select id from auth.users where email = 'email-da-loja@exemplo.com' on conflict do nothing;
+
+-- 10. Localização obrigatória na entrega (14/12/2026) --------------------------
+-- Sem localização não dá para calcular a taxa pela distância. Retirada continua sem.
+drop policy if exists "site cria pedido" on public.pedidos;
+create policy "site cria pedido" on public.pedidos
+  for insert to anon
+  with check (
+    impresso_em is null and pagamento <> 'Pix'
+    and (tipo = 'retirada' or (taxa is not null and mapa ~ '^https://www\.google\.com/maps\?q=-?[0-9.]+,-?[0-9.]+$'))
+  );
