@@ -37,14 +37,8 @@ async function mp(caminho: string, init: RequestInit = {}) {
   return d;
 }
 
-let cacheMenu: { t: number; v: ReturnType<typeof lerMenu> | null } = { t: 0, v: null };
-async function menu() {
-  if (cacheMenu.v && Date.now() - cacheMenu.t < 5 * 60_000) return cacheMenu.v;
-  const r = await fetch(`${SITE}/?menu=${Date.now()}`, { headers: { "Cache-Control": "no-cache" } });
-  if (!r.ok) throw new Error(`site ${r.status}`);
-  cacheMenu = { t: Date.now(), v: lerMenu(await r.text()) };
-  return cacheMenu.v;
-}
+// sempre do banco e sem cache: esgotado e preço novo valem na hora
+const menu = async () => lerMenu(await db("cardapio?select=categoria,nome,preco,esgotado,opcoes&limit=500"));
 
 const hora = (d: Date) => new Date(d.getTime() - 3 * 3600_000).toISOString().replace("Z", "-03:00"); // formato do Mercado Pago, em Belém
 const txt = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);

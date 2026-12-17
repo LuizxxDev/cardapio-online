@@ -13,6 +13,7 @@
   <script src="/vendor/supabase.min.js"></script>
   <script src="/vendor/qrcode.min.js"></script>
   <style>
+    #itemDlg::backdrop { background: rgb(0 0 0 / .7) }
     /* comprovante: só ele aparece na impressão */
     #recibo { display: none }
     :focus-visible { outline: 2px solid #e5604d; outline-offset: 2px }
@@ -74,7 +75,26 @@
       </div>
       <p id="usbErro" role="alert" class="mb-4 hidden rounded-2xl bg-rose-600 p-4 font-extrabold text-white"></p>
 
-      <div class="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6">
+      <div id="abas" role="group" aria-label="Telas do painel" class="mb-4 inline-flex gap-1 rounded-2xl bg-stone-900 p-1">
+        <button type="button" data-aba="pedidos" aria-pressed="true" class="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-extrabold text-stone-300 transition hover:text-white aria-pressed:bg-white aria-pressed:text-black">Pedidos<span id="abaN" class="hidden min-w-[1.5rem] rounded-full bg-amber-400 px-1.5 text-center text-black"></span></button>
+        <button type="button" data-aba="cardapio" aria-pressed="false" class="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-extrabold text-stone-300 transition hover:text-white aria-pressed:bg-white aria-pressed:text-black">Cardápio</button>
+      </div>
+
+      <section id="vistaCardapio" aria-labelledby="cardT" class="hidden">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="cardT" class="font-display text-xl font-extrabold text-white">Cardápio</h2>
+            <p class="mt-1 text-sm text-stone-400">O que você mudar aqui aparece no site em até 1 minuto.</p>
+          </div>
+          <button id="novoItem" type="button" class="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-red-600 px-5 font-extrabold text-white transition hover:brightness-110 active:scale-[.97]">Adicionar item</button>
+        </div>
+        <label class="mt-4 block text-sm font-bold text-stone-300">Buscar item<input id="cardBusca" type="search" autocomplete="off" class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 placeholder-stone-400"></label>
+        <p id="cardMsg" role="status" class="mt-3 text-sm font-bold text-emerald-300 empty:hidden"></p>
+        <p id="cardErro" role="alert" class="mt-3 rounded-xl bg-rose-600 p-3 text-sm font-extrabold text-white empty:hidden"></p>
+        <div id="cardLista"></div>
+      </section>
+
+      <div id="vistaPedidos" class="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6">
         <!-- pedidos: o principal da tela -->
         <section aria-labelledby="pedT" class="order-2 lg:order-none">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -153,6 +173,32 @@
       </div>
     </div>
   </main>
+
+  <dialog id="itemDlg" aria-labelledby="itemT" class="m-auto max-h-[92svh] w-[calc(100%-1.5rem)] max-w-xl overflow-y-auto rounded-2xl bg-stone-900 p-5 text-stone-200 ring-1 ring-white/10">
+    <form id="itemForm" novalidate>
+      <h2 id="itemT" class="font-display text-xl font-extrabold text-white">Editar item</h2>
+      <label class="mt-4 block text-sm font-bold text-stone-300">Nome<input id="iNome" maxlength="60" autocomplete="off" class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 placeholder-stone-400"></label>
+      <div class="mt-3 grid grid-cols-2 gap-3">
+        <label class="block text-sm font-bold text-stone-300">Categoria<select id="iCat" class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 placeholder-stone-400"></select></label>
+        <label class="block text-sm font-bold text-stone-300">Preço (R$)<input id="iPreco" inputmode="decimal" autocomplete="off" placeholder="0,00" class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 placeholder-stone-400"></label>
+      </div>
+      <label class="mt-3 block text-sm font-bold text-stone-300">Descrição (opcional)<textarea id="iDesc" maxlength="300" rows="3" class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 placeholder-stone-400"></textarea></label>
+      <label class="mt-2 flex min-h-[44px] cursor-pointer items-center gap-3 font-bold text-white"><input id="iEsg" type="checkbox" class="h-5 w-5 accent-red-600">Esgotado</label>
+      <fieldset id="iOpBox" class="mt-3 border-t border-white/10 pt-4">
+        <legend class="float-left w-full font-display text-lg font-extrabold text-white">Opções</legend>
+        <p class="clear-both text-sm text-stone-400">Use para sabores de suco, tipos de refrigerante ou tamanhos. O cliente precisa escolher uma antes de adicionar.</p>
+        <label id="iOpTitBox" class="mt-3 hidden text-sm font-bold text-stone-300">Pergunta para o cliente<input id="iOpTit" maxlength="60" autocomplete="off" placeholder="Ex.: Qual sabor?" class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 placeholder-stone-400"></label>
+        <ul id="iOps" class="mt-3 space-y-3"></ul>
+        <button id="iOpMais" type="button" class="mt-3 min-h-[44px] w-full rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Adicionar opção</button>
+      </fieldset>
+      <p id="iErro" role="alert" class="mt-4 text-sm font-bold text-rose-400 empty:hidden"></p>
+      <div class="mt-4 grid grid-cols-2 gap-3">
+        <button id="iFechar" type="button" class="min-h-[48px] rounded-xl bg-stone-800 font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Cancelar</button>
+        <button id="iSalvar" type="submit" class="min-h-[48px] rounded-xl bg-red-600 font-extrabold text-white transition hover:brightness-110 active:scale-[.97] disabled:opacity-60">Salvar</button>
+      </div>
+      <button id="iExcluir" type="button" class="mt-3 min-h-[44px] w-full rounded-xl text-sm font-extrabold text-rose-400 transition hover:bg-stone-800">Excluir item</button>
+    </form>
+  </dialog>
 
   <div id="recibo" aria-hidden="true"></div>
 
@@ -478,6 +524,7 @@
       $("cont").textContent = l.length ? l.length + (l.length === 1 ? " pedido" : " pedidos") : "";
       var n = { fila: 0, pix: 0, ok: 0 };
       l.forEach(function (p) { var e = situacao(p)[2]; if (e in n) n[e]++ });
+      $("abaN").textContent = n.fila || ""; $("abaN").classList.toggle("hidden", !n.fila);
       $("resumo").innerHTML = (n.fila ? '<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 text-sm font-extrabold text-black">' + ico("imp") + n.fila + ' a imprimir</span>' : '')
         + (n.pix ? '<span class="inline-flex items-center gap-1.5 rounded-full bg-sky-400/15 px-3 py-1 text-sm font-bold text-sky-300">' + ico("relogio") + n.pix + ' aguardando Pix</span>' : '')
         + (n.ok ? '<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/10 px-3 py-1 text-sm font-bold text-emerald-300">' + ico("ok") + n.ok + (n.ok === 1 ? ' impresso' : ' impressos') + '</span>' : '');
@@ -628,6 +675,113 @@
       });
     }
 
+    /* ---- cardápio ---- */
+    var CATS = ["Tradicionais", "Especiais", "Frango & Cia", "Adicionais", "Porções", "Combos", "Bebidas"];
+    var K = { itens: [], id: null, foto: "", aviso: false, excluir: false };
+    var semAc = function (t) { return String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() };
+    function trocarAba(a) {
+      [].forEach.call(document.querySelectorAll("#abas button"), function (b) { b.setAttribute("aria-pressed", b.dataset.aba === a ? "true" : "false") });
+      $("vistaPedidos").classList.toggle("hidden", a !== "pedidos"); $("vistaPedidos").classList.toggle("flex", a === "pedidos"); $("vistaPedidos").classList.toggle("lg:grid", a === "pedidos");
+      $("vistaCardapio").classList.toggle("hidden", a !== "cardapio");
+      if (a === "cardapio") { $("cardMsg").textContent = ""; lerCardapio() }
+    }
+    function lerCardapio() {
+      return P.sb.from("cardapio").select("*").order("ordem").order("id").then(function (r) {
+        if (r.error) { $("cardErro").textContent = "Não foi possível carregar o cardápio. Confira a internet e abra esta tela de novo."; return }
+        $("cardErro").textContent = ""; K.itens = r.data; desenharCardapio();
+      });
+    }
+    function esgotadoTudo(i) { return i.esgotado || (i.opcoes.length > 0 && i.opcoes.every(function (o) { return o.e })) }
+    function desenharCardapio() {
+      var q = semAc($("cardBusca").value.trim()), a = document.activeElement, foco = a && a.dataset && a.dataset.k;
+      var l = K.itens.filter(function (i) { return !q || semAc(i.nome + " " + i.descricao + " " + i.opcoes.map(function (o) { return o.n }).join(" ")).indexOf(q) > -1 });
+      $("cardLista").innerHTML = CATS.map(function (c) {
+        var li = l.filter(function (i) { return i.categoria === c }); if (!li.length) return "";
+        return '<h3 class="mt-6 font-display text-lg font-extrabold text-white">' + esc(c) + '</h3><ul class="mt-2 divide-y divide-white/10 rounded-2xl bg-stone-900 px-4">' + li.map(function (i) {
+          var fim = esgotadoTudo(i);
+          return '<li class="py-3"><div class="flex flex-col gap-3 sm:flex-row sm:items-center"><div class="min-w-0 flex-1 [overflow-wrap:anywhere]"><p class="font-extrabold ' + (fim ? 'text-stone-400' : 'text-white') + '">' + esc(i.nome) + ' <span class="ml-1 whitespace-nowrap font-bold tabular-nums text-stone-300">' + R(i.preco) + '</span></p>'
+            + (i.descricao ? '<p class="mt-0.5 line-clamp-2 text-sm text-stone-400">' + esc(i.descricao) + '</p>' : '') + '</div>'
+            + '<div class="flex shrink-0 gap-2"><button type="button" data-k="e' + i.id + '" data-esg="' + i.id + '" aria-pressed="' + i.esgotado + '" aria-label="' + esc(i.nome) + ': marcar como esgotado" class="' + BTN + 'flex-1 ring-1 sm:w-40 sm:flex-none ' + (i.esgotado ? 'bg-rose-600 text-white ring-rose-500' : 'bg-stone-800 text-emerald-300 ring-white/10 hover:bg-stone-700') + '">' + ico(i.esgotado ? "x" : "ok") + (i.esgotado ? "Esgotado" : "Disponível") + '</button>'
+            + '<button type="button" data-k="d' + i.id + '" data-edit="' + i.id + '" aria-label="Editar ' + esc(i.nome) + '" class="' + BTN + 'flex-1 bg-stone-800 text-white ring-1 ring-white/10 hover:bg-stone-700 sm:flex-none">Editar</button></div></div>'
+            + (i.opcoes.length ? '<div role="group" aria-label="Opções de ' + esc(i.nome) + '" class="mt-3 flex flex-wrap gap-2">' + i.opcoes.map(function (o, n) {
+              return '<button type="button" data-k="o' + i.id + '_' + n + '" data-op="' + i.id + '" data-n="' + n + '" aria-pressed="' + o.e + '" aria-label="' + esc(o.n) + ': marcar como esgotado" class="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm font-bold ring-1 transition active:scale-[.97] ' + (o.e ? 'bg-rose-600/20 text-rose-300 ring-rose-500/50' : 'bg-stone-800 text-stone-200 ring-white/10 hover:bg-stone-700') + '">' + ico(o.e ? "x" : "ok") + esc(o.n) + (o.p ? ' <span class="text-stone-400">+ ' + R(o.p) + '</span>' : '') + (o.e ? ' · esgotado' : '') + '</button>' }).join("") + '</div>' : '') + '</li>';
+        }).join("") + '</ul>';
+      }).join("") || '<p class="mt-4 rounded-2xl bg-stone-900 px-5 py-10 text-center font-bold text-white">' + (q ? "Nenhum item encontrado." : "Nenhum item no cardápio.") + '</p>';
+      if (foco) { var n = $("cardLista").querySelector('[data-k="' + foco + '"]'); if (n) n.focus({ preventScroll: true }) }
+    }
+    function erroCard(r) {
+      if (!r.error) return "Não salvou: este login não está na equipe da loja, ou o item foi excluído em outro aparelho.";
+      if (r.error.code === "23505") return "Já existe um item com esse nome.";
+      return "Não salvou. Confira a internet e tente de novo. (" + (r.error.message || "erro") + ")";
+    }
+    function mudarItem(i, campos, msg) {
+      $("cardErro").textContent = ""; $("cardMsg").textContent = "";
+      P.sb.from("cardapio").update(campos).eq("id", i.id).select("*").then(function (r) {
+        if (r.error || !r.data || !r.data.length) { $("cardErro").textContent = erroCard(r); $("cardErro").scrollIntoView({ block: "center" }); return }
+        Object.assign(i, r.data[0]); $("cardMsg").textContent = msg; desenharCardapio();
+      });
+    }
+    function precoNum(t) { t = String(t).replace(/[R$\s]/g, ""); if (t.indexOf(",") > -1) t = t.replace(/\./g, "").replace(",", "."); return /^\d+(\.\d{1,2})?$/.test(t) ? +t : NaN }
+    function precoTxt(v) { return (+v).toFixed(2).replace(".", ",") }
+    function linhaOpcao(o) {
+      var li = document.createElement("li"), inp = "mt-1 w-full rounded-xl border-0 bg-stone-800 px-3 py-2.5 text-base text-white ring-1 ring-white/10 placeholder-stone-400"; li.className = "rounded-xl bg-stone-950/60 p-3";
+      li.innerHTML = '<div class="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2"><label class="block text-xs font-bold text-stone-400">Opção<input data-c="n" maxlength="40" autocomplete="off" class="' + inp + '"></label><label class="block text-xs font-bold text-stone-400">Acréscimo R$<input data-c="p" inputmode="decimal" autocomplete="off" placeholder="0,00" class="' + inp + '"></label></div>'
+        + '<div class="mt-1 flex items-center justify-between gap-2"><label class="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold"><input data-c="e" type="checkbox" class="h-5 w-5 accent-red-600">Esgotado</label><button type="button" data-tirar class="min-h-[44px] px-2 text-sm font-bold text-rose-400 underline">Remover</button></div>';
+      li.querySelector('[data-c="n"]').value = o.n; li.querySelector('[data-c="p"]').value = o.p ? precoTxt(o.p) : ""; li.querySelector('[data-c="e"]').checked = !!o.e;
+      $("iOps").appendChild(li); return li;
+    }
+    function ajustarOpcoes() {
+      var n = $("iOps").children.length; $("iOpBox").classList.toggle("hidden", $("iCat").value === "Adicionais");
+      $("iOpTitBox").classList.toggle("hidden", !n); $("iOpTitBox").classList.toggle("block", !!n); $("iOpMais").classList.toggle("hidden", n >= 30);
+    }
+    function lerForm() {
+      var ad = $("iCat").value === "Adicionais", ops = ad ? [] : [].map.call($("iOps").children, function (li) {
+        var c = function (k) { return li.querySelector('[data-c="' + k + '"]') }, p = c("p").value.trim();
+        return { n: c("n").value.trim().replace(/\s+/g, " "), p: p ? precoNum(p) : 0, e: c("e").checked, el: li } });
+      return { nome: $("iNome").value.trim().replace(/\s+/g, " "), categoria: $("iCat").value, preco: precoNum($("iPreco").value), descricao: $("iDesc").value.trim().replace(/\s+/g, " "), esgotado: $("iEsg").checked, opcoes_titulo: ops.length ? $("iOpTit").value.trim() : "", opcoes: ops };
+    }
+    function fotoForm() { return JSON.stringify([].map.call($("itemForm").querySelectorAll("input,select,textarea"), function (x) { return x.type === "checkbox" ? x.checked : x.value })) }
+    function abrirItem(i) {
+      K.id = i ? i.id : null; K.aviso = K.excluir = false;
+      $("itemT").textContent = i ? "Editar item" : "Novo item"; $("iNome").value = i ? i.nome : ""; $("iCat").value = i ? i.categoria : "Bebidas"; $("iPreco").value = i ? precoTxt(i.preco) : "";
+      $("iDesc").value = i ? i.descricao : ""; $("iEsg").checked = !!(i && i.esgotado); $("iOpTit").value = i ? i.opcoes_titulo : ""; $("iOps").innerHTML = ""; (i ? i.opcoes : []).forEach(linhaOpcao);
+      $("iErro").textContent = ""; $("iExcluir").textContent = "Excluir item"; $("iExcluir").classList.toggle("hidden", !i); $("iSalvar").disabled = false; ajustarOpcoes();
+      K.foto = fotoForm(); $("itemDlg").showModal(); $("itemDlg").scrollTop = 0;
+    }
+    function fecharItem() {
+      if (fotoForm() !== K.foto && !K.aviso) { K.aviso = true; $("iErro").textContent = "Há mudanças não salvas. Toque em Cancelar de novo para descartar."; return }
+      $("itemDlg").close();
+    }
+    function erroForm(m, el) { $("iErro").textContent = m; if (el) el.focus() }
+    function salvarItem(e) {
+      e.preventDefault(); var d = lerForm(), vistos = {}; $("iErro").textContent = "";
+      if (!d.nome) return erroForm("Informe o nome do item.", $("iNome"));
+      if (!(d.preco >= 0 && d.preco <= 1000)) return erroForm("Informe o preço, ex.: 12,50.", $("iPreco"));
+      for (var j = 0; j < d.opcoes.length; j++) {
+        var o = d.opcoes[j], k = o.n.toLowerCase(), cn = o.el.querySelector('[data-c="n"]');
+        if (!o.n) return erroForm("Escreva o nome da opção ou remova a linha.", cn);
+        if (vistos[k]) return erroForm("A opção " + o.n + " está repetida.", cn); vistos[k] = 1;
+        if (!(o.p >= 0 && o.p <= 200)) return erroForm("Confira o acréscimo da opção " + o.n + ", ex.: 2,00.", o.el.querySelector('[data-c="p"]'));
+      }
+      d.opcoes = d.opcoes.map(function (o) { return { n: o.n, p: o.p, e: o.e } });
+      if (d.opcoes.length && !d.opcoes_titulo) d.opcoes_titulo = "Escolha uma opção";
+      var antes = K.itens.filter(function (i) { return i.id === K.id })[0];
+      if (!antes || antes.categoria !== d.categoria) d.ordem = K.itens.reduce(function (m, i) { return i.categoria === d.categoria ? Math.max(m, i.ordem) : m }, 0) + 10;
+      $("iSalvar").disabled = true; var t = P.sb.from("cardapio");
+      (K.id ? t.update(d).eq("id", K.id) : t.insert(d)).select("*").then(function (r) {
+        $("iSalvar").disabled = false;
+        if (r.error || !r.data || !r.data.length) return erroForm(erroCard(r));
+        $("itemDlg").close(); $("cardMsg").textContent = d.nome + " salvo."; lerCardapio();
+      });
+    }
+    function excluirItem() {
+      if (!K.excluir) { K.excluir = true; $("iExcluir").textContent = "Toque de novo para excluir de vez"; return }
+      P.sb.from("cardapio").delete().eq("id", K.id).select("id").then(function (r) {
+        if (r.error || !r.data || !r.data.length) return erroForm(erroCard(r));
+        $("itemDlg").close(); $("cardMsg").textContent = "Item excluído."; lerCardapio();
+      });
+    }
+
     /* ---- banco ---- */
     function carregar() {
       var desde = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
@@ -687,6 +841,23 @@
     $("modos").onclick = function (e) { var b = e.target.closest("button[data-modo]"); if (b) mudarLoja(b.dataset.modo) };
     setInterval(desenharLoja, 30000);
     setInterval(tickPix, 15000);
+    $("iCat").innerHTML = CATS.map(function (c) { return '<option>' + esc(c) + '</option>' }).join("");
+    $("abas").onclick = function (e) { var b = e.target.closest("button[data-aba]"); if (b) trocarAba(b.dataset.aba) };
+    $("cardBusca").oninput = desenharCardapio;
+    $("novoItem").onclick = function () { abrirItem(null) };
+    $("cardLista").onclick = function (e) {
+      var b = e.target.closest("button[data-k]"); if (!b) return;
+      var i = K.itens.filter(function (x) { return String(x.id) === (b.dataset.esg || b.dataset.edit || b.dataset.op) })[0]; if (!i) return;
+      if (b.dataset.edit) return abrirItem(i);
+      if (b.dataset.esg) return mudarItem(i, { esgotado: !i.esgotado }, i.nome + (i.esgotado ? " voltou a ficar disponível." : " marcado como esgotado."));
+      var n = +b.dataset.n, o = i.opcoes[n], ops = i.opcoes.map(function (y, j) { return { n: y.n, p: y.p, e: j === n ? !y.e : y.e } });
+      mudarItem(i, { opcoes: ops }, i.nome + ", " + o.n + (o.e ? " voltou a ficar disponível." : " marcado como esgotado."));
+    };
+    $("itemForm").onsubmit = salvarItem; $("iFechar").onclick = fecharItem; $("iExcluir").onclick = excluirItem; $("iCat").onchange = ajustarOpcoes;
+    $("itemDlg").addEventListener("cancel", function (e) { e.preventDefault(); fecharItem() });
+    $("iOpMais").onclick = function () { if (!$("iOpTit").value) $("iOpTit").value = $("iCat").value === "Bebidas" ? "Qual sabor?" : ""; var li = linhaOpcao({ n: "", p: 0, e: false }); ajustarOpcoes(); li.querySelector("input").focus() };
+    $("iOps").onclick = function (e) { var b = e.target.closest("[data-tirar]"); if (b) { b.closest("li").remove(); ajustarOpcoes(); $("iOpMais").focus() } };
+    setInterval(function () { if (P.sb && !document.hidden && !$("vistaCardapio").classList.contains("hidden") && !$("app").classList.contains("hidden") && !$("itemDlg").open) lerCardapio() }, 60000);
     $("verNaoPagos").onclick = function () { P.verNaoPagos = !P.verNaoPagos; desenhar() };
     $("papel").onchange = function () { pref("papel", this.value) };
     $("lista").onclick = function (e) {

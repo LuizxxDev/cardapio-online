@@ -213,3 +213,150 @@ create policy "site cria pedido" on public.pedidos
     impresso_em is null and pagamento <> 'Pix'
     and (tipo = 'retirada' or (taxa is not null and mapa ~ '^https://www\.google\.com/maps\?q=-?[0-9.]+,-?[0-9.]+$'))
   );
+
+-- 11. Cardápio editado pelo painel (17/12/2026) --------------------------------
+-- O site e a função do Pix leem esta tabela. "chave" guarda o nome original, para a foto não se perder se o item mudar de nome.
+-- opcoes: escolha obrigatória de um sabor ou tipo, ex.: [{"n": "Sabor A", "p": 0, "e": false}] (p = acréscimo em R$, e = esgotado)
+create table if not exists public.cardapio (
+  id            bigint generated always as identity primary key,
+  ordem         int           not null default 100000,
+  categoria     text          not null check (categoria in ('Tradicionais', 'Especiais', 'Frango & Cia', 'Adicionais', 'Porções', 'Combos', 'Bebidas')),
+  chave         text,
+  nome          text          not null check (char_length(nome) between 1 and 60 and nome = btrim(nome)),
+  descricao     text          not null default '' check (char_length(descricao) <= 300),
+  preco         numeric(10,2) not null check (preco >= 0 and preco <= 1000),
+  esgotado      boolean       not null default false,
+  opcoes_titulo text          not null default '' check (char_length(opcoes_titulo) <= 60),
+  opcoes        jsonb         not null default '[]',
+  atualizado_em timestamptz   not null default now()
+);
+create unique index if not exists cardapio_nome_idx on public.cardapio (lower(nome));
+
+alter table public.cardapio enable row level security;
+revoke all on public.cardapio from anon, authenticated;
+grant select on public.cardapio to anon, authenticated, service_role;
+grant insert (ordem, categoria, nome, descricao, preco, esgotado, opcoes_titulo, opcoes) on public.cardapio to authenticated;
+grant update (ordem, categoria, nome, descricao, preco, esgotado, opcoes_titulo, opcoes) on public.cardapio to authenticated;
+grant delete on public.cardapio to authenticated;
+
+drop policy if exists "todos veem o cardapio" on public.cardapio;
+create policy "todos veem o cardapio" on public.cardapio
+  for select to anon, authenticated
+  using (true);
+
+drop policy if exists "equipe cria item" on public.cardapio;
+create policy "equipe cria item" on public.cardapio
+  for insert to authenticated
+  with check ((select public.eh_equipe()));
+
+drop policy if exists "equipe edita item" on public.cardapio;
+create policy "equipe edita item" on public.cardapio
+  for update to authenticated
+  using ((select public.eh_equipe()))
+  with check ((select public.eh_equipe()));
+
+drop policy if exists "equipe exclui item" on public.cardapio;
+create policy "equipe exclui item" on public.cardapio
+  for delete to authenticated
+  using ((select public.eh_equipe()));
+
+-- confere as opções e protege a chave
+create or replace function public.ajustar_cardapio()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare o jsonb; nomes text[] := '{}';
+begin
+  if jsonb_typeof(new.opcoes) <> 'array' or jsonb_array_length(new.opcoes) > 30 then
+    raise exception 'opções inválidas' using errcode = 'P0001';
+  end if;
+  for o in select * from jsonb_array_elements(new.opcoes) loop
+    if jsonb_typeof(o) <> 'object' or jsonb_typeof(o->'n') is distinct from 'string' or jsonb_typeof(o->'p') is distinct from 'number'
+       or jsonb_typeof(o->'e') is distinct from 'boolean' then
+      raise exception 'opções inválidas' using errcode = 'P0001';
+    end if;
+    if char_length(btrim(o->>'n')) not between 1 and 40 or (o->>'p')::numeric not between 0 and 200 or lower(btrim(o->>'n')) = any (nomes) then
+      raise exception 'opções inválidas' using errcode = 'P0001';
+    end if;
+    nomes := nomes || lower(btrim(o->>'n'));
+  end loop;
+  if new.categoria = 'Adicionais' and jsonb_array_length(new.opcoes) > 0 then
+    raise exception 'adicional não tem opções' using errcode = 'P0001';
+  end if;
+  new.chave := case when tg_op = 'UPDATE' then old.chave else new.nome end;
+  new.atualizado_em := now();
+  return new;
+end;
+$$;
+revoke all on function public.ajustar_cardapio() from public, anon, authenticated;
+
+drop trigger if exists ajustar_cardapio on public.cardapio;
+create trigger ajustar_cardapio
+  before insert or update on public.cardapio
+  for each row execute function public.ajustar_cardapio();
+
+-- avisa o site, pela tabela loja, que o cardápio mudou: ele só baixa a lista de novo quando precisa
+alter table public.loja add column if not exists cardapio_em timestamptz not null default now();
+grant select (cardapio_em) on public.loja to anon, authenticated;
+
+create or replace function public.avisar_cardapio()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.loja set cardapio_em = clock_timestamp() where id = 1;
+  return null;
+end;
+$$;
+revoke all on function public.avisar_cardapio() from public, anon, authenticated;
+
+drop trigger if exists avisar_cardapio on public.cardapio;
+create trigger avisar_cardapio
+  after insert or update or delete on public.cardapio
+  for each statement execute function public.avisar_cardapio();
+
+-- primeira carga: os mesmos itens e preços que estavam no site. Só entra se a tabela estiver vazia.
+insert into public.cardapio (ordem, categoria, nome, descricao, preco)
+select * from (values
+  (10, 'Tradicionais', 'Hambúrguer', 'Pão, carne, molho da casa, alface, tomate e repolho', 15),
+  (20, 'Tradicionais', 'X Burguer', 'Pão, carne, queijo, molho da casa, alface, tomate e repolho', 16),
+  (30, 'Tradicionais', 'X Egg Burguer', 'Pão, carne, ovo, queijo, molho da casa, alface, tomate e repolho', 17),
+  (40, 'Tradicionais', 'X Calabresa', 'Pão, carne, queijo, calabresa, molho da casa, alface, tomate e repolho', 18),
+  (50, 'Tradicionais', 'X Egg Calabresa', 'Pão, carne, ovo, queijo, calabresa, molho da casa, alface, tomate e repolho', 19),
+  (60, 'Tradicionais', 'X Bacon', 'Pão, carne, queijo, bacon, molho da casa, alface, tomate e repolho', 20),
+  (70, 'Tradicionais', 'X Egg Bacon', 'Pão, carne, ovo, queijo, bacon, molho da casa, alface, tomate e repolho', 21),
+  (80, 'Tradicionais', 'X Tudo da Casa', 'Pão, carne, ovo, queijo, bacon, calabresa, presunto, frango, salsicha, molho da casa, alface, tomate e repolho', 25),
+  (90, 'Tradicionais', 'X Dog', 'Pão, carne, salsicha, queijo, ovo, molho da casa, alface, tomate e repolho', 15),
+  (100, 'Especiais', 'X Cheddar', 'Pão, 2 carnes 90g, molho cheddar, queijo, bacon, cebola caramelizada, molho da casa, alface, tomate e repolho. Acompanha batata chips', 25),
+  (110, 'Especiais', 'X Bacon Duplo', 'Pão, 2 carnes 90g, 2 queijos, 2 bacon, molho da casa, alface, tomate e repolho. Acompanha batata chips', 28),
+  (120, 'Especiais', 'Black Angus', 'Pão, carne 90g, queijo, cebola caramelizada, anel de cebola, redução de costela, molho da casa, alface, tomate e repolho. Acompanha batata chips', 26),
+  (130, 'Especiais', 'Big Calabresa', 'Pão, 2x carne 90g, queijo, 2x calabresa, molho da casa, alface, tomate e repolho. Acompanha batata chips', 24),
+  (140, 'Frango & Cia', 'KFC da Casa', 'Pão, frango empanado, queijo, presunto, creme 4 queijos, alface, tomate e repolho', 23),
+  (150, 'Frango & Cia', 'Franbacon', 'Pão, frango, ovo, queijo, bacon, molho da casa, alface, tomate e repolho', 19),
+  (160, 'Frango & Cia', 'X Frango', 'Pão, frango, queijo, presunto, molho da casa, alface, tomate e repolho', 16),
+  (170, 'Adicionais', 'Carne 90g', '', 7),
+  (180, 'Adicionais', 'Bacon', '', 5),
+  (190, 'Adicionais', 'Calabresa', '', 4),
+  (200, 'Adicionais', 'Queijo', '', 3),
+  (210, 'Adicionais', 'Frango', '', 5),
+  (220, 'Adicionais', 'Ovo', '', 2),
+  (230, 'Porções', 'Batata Chips', '', 10),
+  (240, 'Porções', 'Batata Palito', '', 10),
+  (250, 'Porções', 'Batata com Cheddar', '', 16),
+  (260, 'Porções', 'Batata com Calabresa', '', 17),
+  (270, 'Porções', 'Batata com Cheddar e Bacon', '', 20),
+  (280, 'Porções', 'Batata com Nuggets', '', 23),
+  (290, 'Combos', 'Rústico', 'X-Bacon Cheddar Crocante + batata rústica 150g + refrigerante lata', 37),
+  (300, 'Combos', 'Super Combo', 'X-Burguer + batata frita 250g + refrigerante lata', 30),
+  (310, 'Combos', 'Combo Família', 'X-Burguer + X Calabresa + X Bacon + batata frita 250g + Guaraná 1L', 70),
+  (320, 'Combos', 'Casal Premium', 'X-Bacon + X Calabresa + batata frita 250g + Guaraná 1L', 55),
+  (330, 'Combos', 'Combo Casal', 'X Calabresa + X Bacon + Guaraná 1L', 45),
+  (340, 'Bebidas', 'Coca Cola 1L', '', 10),
+  (350, 'Bebidas', 'Guaraná 1L', '', 10),
+  (360, 'Bebidas', 'Refrigerante Lata', '', 6),
+  (370, 'Bebidas', 'Suco de Frutas', '', 6)
+) as v (ordem, categoria, nome, descricao, preco)
+where not exists (select 1 from public.cardapio);

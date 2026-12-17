@@ -107,6 +107,19 @@ No topo do painel, em **Loja no site**:
 
 O site confere o status a cada minuto. Se o banco estiver fora do ar, o site segue só o horário.
 
+### Cardápio
+
+Na aba **Cardápio** do painel:
+
+- **Disponível / Esgotado:** um toque tira o item do site. Outro toque devolve.
+- **Editar:** muda nome, categoria, preço e descrição.
+- **Opções:** sabores de suco, tipos de refrigerante, tamanhos. O cliente precisa escolher uma antes de adicionar. Cada opção pode ter acréscimo de preço e ficar esgotada sozinha, direto na lista.
+- **Adicionar item** e **Excluir item.** A exclusão pede um segundo toque.
+
+O site confere o cardápio a cada minuto e de novo na hora de enviar o pedido. Se algo esgotou, sai do carrinho do cliente com um aviso. As fotos continuam ligadas ao nome original do item, mesmo depois de renomear. Item novo aparece sem foto.
+
+O bloco `menu-dados` do `index.html` virou reserva: só aparece se o site não conseguir ler o banco.
+
 ### Voz
 
 Com **Voz ao chegar** ligado, o painel fala, por exemplo: *"Pedido novo! Número 4821, para entrega. 49 reais e 50, já pago no Pix."* Em **Voz**, escolha quem fala; o painel toca um exemplo ao trocar. A escolha fica salva no computador.
@@ -127,7 +140,7 @@ As vozes mais naturais são as do **Microsoft Edge**: *Francisca*, *Thalita* e *
 Com `pixOnline: true` no `index.html`, o Pix é cobrado pelo Mercado Pago:
 
 1. O cliente toca em continuar e o site chama a função `pix` no Supabase.
-2. A função confere os preços com o cardápio publicado no site, cria o pedido como **aguardando Pix** e gera a cobrança, válida por 30 minutos.
+2. A função confere os preços, os esgotados e as opções com o cardápio do banco, recusa o pedido se o total for diferente do que o cliente viu, cria o pedido como **aguardando Pix** e gera a cobrança, válida por 30 minutos.
 3. O cliente paga no app do banco. O Mercado Pago avisa a função, que confere o pagamento direto na API antes de marcar como **pago**.
 4. Só então o painel fala e imprime. O comprovante sai com **PAGO NO PIX**.
 
@@ -141,7 +154,7 @@ Dinheiro, cartão de crédito e cartão de débito imprimem e são anunciados na
 - Para conferir o token: abra `https://<projeto>.supabase.co/functions/v1/pix/saude`. O certo é `"mp":"ok","pix":true`.
 - A conta do Mercado Pago precisa ter uma chave Pix cadastrada.
 
-**Ao mudar preços:** edite o bloco `menu-dados` no `index.html`. A função lê os preços do site publicado, com até 5 minutos de atraso.
+**Ao mudar preços:** use a aba **Cardápio** do painel. A função lê o banco na hora.
 
 **Ao trocar o token** (por exemplo, depois de renovar as credenciais): atualize `MP_ACCESS_TOKEN` em **Edge Functions > Secrets**. Não precisa publicar de novo.
 
