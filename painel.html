@@ -596,7 +596,7 @@
       return ["font-bold text-amber-300", "Aguardando impressão", "fila"];
     }
     function chegou(p) {
-      if ($("som").checked) bip();
+      if ($("som").checked) abaixarOutros().then(function () { bip(); setTimeout(voltarOutros, 1500) });
       if ($("voz").checked) setTimeout(function () { falar(anuncio(p)) }, $("som").checked ? 700 : 0);
       if ($("auto").checked && !p.impresso_em) enfileirar(p);
     }
@@ -614,6 +614,16 @@
       var antes = liberado(v); Object.keys(p).forEach(function (k) { if (k !== "impresso_em" || p[k]) v[k] = p[k] });
       desenhar();
       if (!antes && liberado(v)) chegou(v);
+    }
+    /* o programa de impressão abaixa os outros sons do computador (música, iFood...) enquanto o painel avisa */
+    function abaixarOutros() {
+      if ($("modoImp").value !== "local") return Promise.resolve();
+      var f = fetch(LOCAL_URL + "/abaixar", { method: "POST" }).catch(function () { });
+      return Promise.race([f, new Promise(function (r) { setTimeout(r, 350) })]);
+    }
+    function voltarOutros() {
+      if ($("modoImp").value !== "local" || (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending))) return;
+      fetch(LOCAL_URL + "/voltar", { method: "POST" }).catch(function () { });
     }
     function bip() {
       try { var a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.25, a.currentTime); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + .6); o.start(); o.stop(a.currentTime + .6) } catch (e) { }
@@ -640,11 +650,15 @@
       return (p.teste ? "Pedido de teste" : "Pedido novo") + "! Número " + p.numero + ", " + (p.tipo === "retirada" ? "para retirar no balcão" : "para entrega") + ". "
         + r + (r === 1 ? " real" : " reais") + (c ? " e " + c : "") + (p.pix_status === "pago" ? ", já pago no Pix." : ".");
     }
+    var FALAS = []; /* guarda as falas até terminarem: o Chrome perde o aviso de fim se a fala for descartada antes */
     function falar(t) {
       if (!window.speechSynthesis) return;
       var u = new SpeechSynthesisUtterance(t); u.lang = VOZ ? VOZ.lang : "pt-BR"; if (VOZ) u.voice = VOZ; u.rate = VOZ && notaVoz(VOZ) % 10 ? 1.05 : .95;
-      u.onerror = function (e) { if (e.error === "not-allowed") $("ativar").classList.remove("hidden") };
-      speechSynthesis.speak(u);
+      var fim = function () { var i = FALAS.indexOf(u); if (i > -1) FALAS.splice(i, 1); setTimeout(voltarOutros, 300) };
+      u.onend = fim;
+      u.onerror = function (e) { if (e.error === "not-allowed") $("ativar").classList.remove("hidden"); fim() };
+      FALAS.push(u);
+      abaixarOutros().then(function () { speechSynthesis.speak(u) });
     }
 
     /* ---- loja no site: automático, aberta, fechada ou pausada ---- */

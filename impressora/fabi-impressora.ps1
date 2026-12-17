@@ -7,16 +7,23 @@
 #
 # Só aceita conexões do próprio computador e só imprime o que vier do painel da Fabi Burguer.
 #
+# Também abaixa os outros sons do computador (música, iFood...) enquanto o painel avisa um pedido novo,
+# e devolve cada um ao volume de antes quando o aviso termina.
+#
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File fabi-impressora.ps1 [-Impressora "Nome"] [-Porta 17777]
+#      [-NivelOutros 15] (volume dos outros sons durante o aviso, em % do volume deles)
+#      [-VolumeMinimo 60] (volume geral mínimo durante o aviso, em %; 0 = não mexe no volume geral)
 
 param(
   [string]$Impressora = "",
   [int]$Porta = 17777,
-  [string]$Arquivo = ""   # só para teste: grava os bytes neste arquivo em vez de imprimir
+  [string]$Arquivo = "",  # só para teste: grava os bytes neste arquivo em vez de imprimir
+  [ValidateRange(0, 100)][int]$NivelOutros = 15,
+  [ValidateRange(0, 100)][int]$VolumeMinimo = 60
 )
 
 $ErrorActionPreference = "Stop"
-$VERSAO = 1
+$VERSAO = 2
 $ORIGENS = @("https://fabi-burguer.vercel.app", "http://localhost:5500")
 $LIMITE = 4MB
 $host.UI.RawUI.WindowTitle = "Fabi Burguer - impressão (deixe aberto)"
@@ -50,6 +57,192 @@ public static class FabiRaw {
   }
 }
 "@
+
+# controle de volume do Windows (Core Audio): abaixa os outros programas durante o aviso do painel
+$SOM = $false
+try {
+Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+namespace FabiAudio {
+  [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] public class MMDeviceEnumerator { }
+  [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IMMDeviceEnumerator { void EnumAudioEndpoints(int f, int m, out IntPtr d); void GetDefaultAudioEndpoint(int f, int r, out IMMDevice d); }
+  [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IMMDevice { void Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+  [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IAudioSessionManager2 { void GetAudioSessionControl(IntPtr g, int f, out IntPtr c); void GetSimpleAudioVolume(IntPtr g, int f, out IntPtr v); void GetSessionEnumerator(out IAudioSessionEnumerator e); }
+  [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IAudioSessionEnumerator { void GetCount(out int n); void GetSession(int i, out IAudioSessionControl2 s); }
+  [ComImport, Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IAudioSessionControl2 {
+    void GetState(out int s);
+    void GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string n);
+    void SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string n, ref Guid g);
+    void GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string p);
+    void SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string p, ref Guid g);
+    void GetGroupingParam(out Guid g);
+    void SetGroupingParam(ref Guid g, ref Guid c);
+    void RegisterAudioSessionNotification(IntPtr n);
+    void UnregisterAudioSessionNotification(IntPtr n);
+    void GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string s);
+    void GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string s);
+    void GetProcessId(out uint pid);
+    [PreserveSig] int IsSystemSoundsSession();
+    void SetDuckingPreference([MarshalAs(UnmanagedType.Bool)] bool o);
+  }
+  [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface ISimpleAudioVolume {
+    void SetMasterVolume(float v, ref Guid g); void GetMasterVolume(out float v);
+    void SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid g); void GetMute([MarshalAs(UnmanagedType.Bool)] out bool m);
+  }
+  [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IAudioEndpointVolume {
+    void RegisterControlChangeNotify(IntPtr n); void UnregisterControlChangeNotify(IntPtr n); void GetChannelCount(out uint n);
+    void SetMasterVolumeLevel(float db, ref Guid g); void SetMasterVolumeLevelScalar(float v, ref Guid g);
+    void GetMasterVolumeLevel(out float db); void GetMasterVolumeLevelScalar(out float v);
+    void SetChannelVolumeLevel(uint c, float db, ref Guid g); void SetChannelVolumeLevelScalar(uint c, float v, ref Guid g);
+    void GetChannelVolumeLevel(uint c, out float db); void GetChannelVolumeLevelScalar(uint c, out float v);
+    void SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid g); void GetMute([MarshalAs(UnmanagedType.Bool)] out bool m);
+  }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct PROCESSENTRY32W {
+    public uint dwSize, cntUsage, th32ProcessID; public IntPtr th32DefaultHeapID; public uint th32ModuleID, cntThreads, th32ParentProcessID;
+    public int pcPriClassBase; public uint dwFlags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+  }
+  public static class Som {
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint f, uint p);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr h, ref PROCESSENTRY32W e);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr h, ref PROCESSENTRY32W e);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("iphlpapi.dll")] static extern uint GetExtendedTcpTable(IntPtr t, ref int n, bool ordem, int af, int classe, uint r);
+
+    class Mudanca { public ISimpleAudioVolume vol; public float antes, pus; public string nome; }
+    static Dictionary<string, Mudanca> mud = new Dictionary<string, Mudanca>();
+    static IAudioEndpointVolume geral; static bool geralMudou, geralMudo; static float geralAntes, geralPus;
+    static Guid NADA = Guid.Empty;
+
+    // processo (o navegador do painel) que abriu esta conexão com o programa
+    public static uint DonoDaConexao(int portaCliente, int portaServidor) {
+      int n = 0; GetExtendedTcpTable(IntPtr.Zero, ref n, false, 2, 5, 0);
+      for (int tent = 0; tent < 3; tent++) {
+        n += 4096; IntPtr b = Marshal.AllocHGlobal(n);
+        try {
+          if (GetExtendedTcpTable(b, ref n, false, 2, 5, 0) != 0) continue;
+          int linhas = Marshal.ReadInt32(b);
+          for (int i = 0; i < linhas; i++) {
+            IntPtr l = new IntPtr(b.ToInt64() + 4 + i * 24);
+            int pl = Porta(Marshal.ReadInt32(l, 8)), pr = Porta(Marshal.ReadInt32(l, 16));
+            if (pl == portaCliente && pr == portaServidor) return (uint)Marshal.ReadInt32(l, 20);
+          }
+          return 0;
+        } finally { Marshal.FreeHGlobal(b); }
+      }
+      return 0;
+    }
+    static int Porta(int v) { return ((v & 0xFF) << 8) | ((v >> 8) & 0xFF); }
+
+    static void Processos(Dictionary<uint, uint> pai, Dictionary<uint, string> nome) {
+      IntPtr h = CreateToolhelp32Snapshot(2, 0); if (h == IntPtr.Zero || h == new IntPtr(-1)) return;
+      try {
+        PROCESSENTRY32W e = new PROCESSENTRY32W(); e.dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32W));
+        if (!Process32FirstW(h, ref e)) return;
+        do { pai[e.th32ProcessID] = e.th32ParentProcessID; nome[e.th32ProcessID] = e.szExeFile; } while (Process32NextW(h, ref e));
+      } finally { CloseHandle(h); }
+    }
+    // sobe pelos processos de mesmo nome (chrome.exe -> chrome.exe ...) até a janela principal do navegador
+    static uint Raiz(uint pid, Dictionary<uint, uint> pai, Dictionary<uint, string> nome) {
+      string n; if (!nome.TryGetValue(pid, out n)) return pid;
+      for (int i = 0; i < 12; i++) {
+        uint p; string pn;
+        if (!pai.TryGetValue(pid, out p) || p == 0 || p == pid || !nome.TryGetValue(p, out pn) || !string.Equals(pn, n, StringComparison.OrdinalIgnoreCase)) break;
+        pid = p;
+      }
+      return pid;
+    }
+
+    public static string Abaixar(uint pedinte, float nivel, float minimo) {
+      Dictionary<uint, uint> pai = new Dictionary<uint, uint>(); Dictionary<uint, string> nome = new Dictionary<uint, string>();
+      Processos(pai, nome);
+      uint raizPainel = pedinte == 0 ? 0 : Raiz(pedinte, pai, nome);
+      IMMDeviceEnumerator en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+      IMMDevice dev; en.GetDefaultAudioEndpoint(0, 0, out dev);
+      object o; Guid iid = typeof(IAudioSessionManager2).GUID; dev.Activate(ref iid, 23, IntPtr.Zero, out o);
+      IAudioSessionEnumerator lista; ((IAudioSessionManager2)o).GetSessionEnumerator(out lista);
+      int qtd; lista.GetCount(out qtd);
+      List<string> baixou = new List<string>();
+      for (int i = 0; i < qtd; i++) {
+        try {
+          IAudioSessionControl2 s; lista.GetSession(i, out s);
+          int st; s.GetState(out st); if (st == 2) continue;          // sessão encerrada
+          if (s.IsSystemSoundsSession() == 0) continue;               // sons do Windows: deixa
+          string id; s.GetSessionInstanceIdentifier(out id); if (id == null || mud.ContainsKey(id)) continue;
+          uint pid; s.GetProcessId(out pid);
+          string pn; if (!nome.TryGetValue(pid, out pn)) pn = "?";
+          bool doPainel = pedinte != 0 ? (pid != 0 && Raiz(pid, pai, nome) == raizPainel)
+                                       : Array.IndexOf(new string[] { "chrome.exe", "msedge.exe", "firefox.exe" }, pn.ToLowerInvariant()) >= 0;
+          ISimpleAudioVolume v = (ISimpleAudioVolume)s; float atual; v.GetMasterVolume(out atual);
+          float alvo = doPainel ? 1f : atual * nivel;
+          if (Math.Abs(alvo - atual) < 0.01f) continue;
+          v.SetMasterVolume(alvo, ref NADA);
+          Mudanca m = new Mudanca(); m.vol = v; m.antes = atual; m.pus = alvo; m.nome = pn; mud[id] = m;
+          if (!doPainel) baixou.Add(pn);
+        } catch { }
+      }
+      if (minimo > 0 && !geralMudou) {
+        try {
+          iid = typeof(IAudioEndpointVolume).GUID; dev.Activate(ref iid, 23, IntPtr.Zero, out o);
+          IAudioEndpointVolume g = (IAudioEndpointVolume)o; float atual; bool mudo;
+          g.GetMasterVolumeLevelScalar(out atual); g.GetMute(out mudo);
+          if (mudo || atual < minimo) {
+            geral = g; geralAntes = atual; geralMudo = mudo; geralPus = Math.Max(atual, minimo); geralMudou = true;
+            g.SetMasterVolumeLevelScalar(geralPus, ref NADA); if (mudo) g.SetMute(false, ref NADA);
+          }
+        } catch { }
+      }
+      return baixou.Count == 0 ? "" : string.Join(", ", baixou.ToArray());
+    }
+
+    // devolve o volume de antes, a não ser que alguém tenha mexido nele durante o aviso
+    public static int Voltar() {
+      int n = 0;
+      foreach (Mudanca m in mud.Values) {
+        try { float a; m.vol.GetMasterVolume(out a); if (Math.Abs(a - m.pus) < 0.02f) { m.vol.SetMasterVolume(m.antes, ref NADA); n++; } } catch { }
+      }
+      mud.Clear();
+      if (geralMudou) {
+        try { float a; geral.GetMasterVolumeLevelScalar(out a); if (Math.Abs(a - geralPus) < 0.02f) { geral.SetMasterVolumeLevelScalar(geralAntes, ref NADA); if (geralMudo) geral.SetMute(true, ref NADA); } } catch { }
+        geralMudou = false; geral = null;
+      }
+      return n;
+    }
+
+    // só para conferência: nome e volume de cada som tocando agora
+    public static string Listar() {
+      Dictionary<uint, uint> pai = new Dictionary<uint, uint>(); Dictionary<uint, string> nome = new Dictionary<uint, string>();
+      Processos(pai, nome);
+      IMMDeviceEnumerator en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+      IMMDevice dev; en.GetDefaultAudioEndpoint(0, 0, out dev);
+      object o; Guid iid = typeof(IAudioSessionManager2).GUID; dev.Activate(ref iid, 23, IntPtr.Zero, out o);
+      IAudioSessionEnumerator lista; ((IAudioSessionManager2)o).GetSessionEnumerator(out lista);
+      int qtd; lista.GetCount(out qtd); List<string> r = new List<string>();
+      for (int i = 0; i < qtd; i++) {
+        IAudioSessionControl2 s; lista.GetSession(i, out s); int st; s.GetState(out st); if (st == 2) continue;
+        uint pid; s.GetProcessId(out pid); string pn; if (!nome.TryGetValue(pid, out pn)) pn = "?";
+        float v; ((ISimpleAudioVolume)s).GetMasterVolume(out v);
+        r.Add(pn + "#" + pid + "=" + Math.Round(v * 100));
+      }
+      iid = typeof(IAudioEndpointVolume).GUID; dev.Activate(ref iid, 23, IntPtr.Zero, out o);
+      float g; ((IAudioEndpointVolume)o).GetMasterVolumeLevelScalar(out g); r.Add("geral=" + Math.Round(g * 100));
+      return string.Join(" ", r.ToArray());
+    }
+  }
+}
+"@
+$SOM = $true
+} catch { Write-Host ("Aviso: o controle de volume não carregou ({0}). A impressão funciona normalmente." -f $_.Exception.Message) -ForegroundColor Yellow }
+$script:voltarEm = $null
 
 function Get-ImpressoraAlvo {
   if ($Impressora) { return $Impressora }
@@ -94,10 +287,24 @@ function Invoke-Atender($cliente) {
 
   if ($metodo -eq "OPTIONS") { Send-Resposta $fluxo 204 "No Content" @{} $origem; return }
 
+  # aviso do painel: abaixa os outros sons (/abaixar) e devolve quando a voz termina (/voltar)
+  if ($metodo -eq "POST" -and ($caminho -eq "/abaixar" -or $caminho -eq "/voltar")) {
+    if (-not $SOM) { Send-Resposta $fluxo 200 "OK" @{ ok = $false; erro = "controle de volume indisponível" } $origem; return }
+    if ($caminho -eq "/voltar") { $script:voltarEm = (Get-Date).AddMilliseconds(400); Send-Resposta $fluxo 200 "OK" @{ ok = $true } $origem; return }
+    try {
+      $dono = 0; try { $dono = [FabiAudio.Som]::DonoDaConexao($cliente.Client.RemoteEndPoint.Port, $Porta) } catch { }
+      $quem = [FabiAudio.Som]::Abaixar($dono, $NivelOutros / 100, $VolumeMinimo / 100)
+      $script:voltarEm = (Get-Date).AddSeconds(30)   # segurança: volta sozinho mesmo se o painel não avisar
+      if ($quem) { Write-Host ("{0:HH:mm:ss}  pedido chegando: abaixei {1}" -f (Get-Date), $quem) }
+      Send-Resposta $fluxo 200 "OK" @{ ok = $true } $origem
+    } catch { Send-Resposta $fluxo 200 "OK" @{ ok = $false; erro = $_.Exception.Message } $origem }
+    return
+  }
+
   $alvo = Get-ImpressoraAlvo
   if ($metodo -eq "GET" -and $caminho -eq "/status") {
-    if ($Arquivo) { Send-Resposta $fluxo 200 "OK" @{ ok = $true; impressora = "arquivo de teste"; versao = $VERSAO } $origem; return }
-    if ($alvo) { Send-Resposta $fluxo 200 "OK" @{ ok = $true; impressora = $alvo; versao = $VERSAO } $origem }
+    if ($Arquivo) { Send-Resposta $fluxo 200 "OK" @{ ok = $true; impressora = "arquivo de teste"; versao = $VERSAO; som = $SOM } $origem; return }
+    if ($alvo) { Send-Resposta $fluxo 200 "OK" @{ ok = $true; impressora = $alvo; versao = $VERSAO; som = $SOM } $origem }
     else { Send-Resposta $fluxo 200 "OK" @{ ok = $false; versao = $VERSAO; erro = "Nenhuma impressora com o driver Generic / Text Only foi encontrada no Windows." } $origem }
     return
   }
@@ -140,8 +347,13 @@ Write-Host "Fabi Burguer - programa de impressão (versão $VERSAO)" -Foreground
 if ($Arquivo) { Write-Host "MODO TESTE: grava em $Arquivo" -ForegroundColor Yellow }
 elseif ($alvo) { Write-Host "Impressora: $alvo" }
 else { Write-Host "Nenhuma impressora 'Generic / Text Only' encontrada. Instale a impressora com esse driver (veja o guia)." -ForegroundColor Yellow }
+if ($SOM) { Write-Host "Aviso de pedido: abaixa os outros sons para $NivelOutros% enquanto o painel fala." }
 Write-Host "Deixe esta janela aberta (pode minimizar). Para parar, feche a janela."
 while ($true) {
+  while (-not $ouvinte.Pending()) {
+    Start-Sleep -Milliseconds 100
+    if ($script:voltarEm -and (Get-Date) -ge $script:voltarEm) { $script:voltarEm = $null; try { [void][FabiAudio.Som]::Voltar() } catch { } }
+  }
   $cliente = $ouvinte.AcceptTcpClient()
   try { Invoke-Atender $cliente } catch { Write-Host ("{0:HH:mm:ss}  erro na conexão: {1}" -f (Get-Date), $_.Exception.Message) -ForegroundColor Red } finally { $cliente.Close() }
 }

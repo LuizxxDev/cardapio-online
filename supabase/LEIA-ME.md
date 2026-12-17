@@ -68,6 +68,12 @@ Use quando a impressora só funciona com o driver **Generic / Text Only** do Win
 
 Se o programa estiver fechado quando chegar um pedido, aparece uma faixa vermelha, a voz avisa e o pedido fica **Aguardando impressão**: ao abrir o programa, ele sai sozinho em até 15 segundos. O programa só aceita pedidos do painel da Fabi Burguer e só escuta o próprio computador.
 
+**Atualizar o programa** (quando houver versão nova): feche a janela azul **Fabi Burguer - impressão**, cole no PowerShell o comando abaixo e abra o atalho **Fabi Burguer - impressão** de novo. A janela mostra a versão.
+
+```
+[Net.ServicePointManager]::SecurityProtocol='Tls12'; (New-Object Net.WebClient).DownloadFile('https://fabi-burguer.vercel.app/impressora/fabi-impressora.ps1', 'C:\PainelFabi\fabi-impressora.ps1')
+```
+
 ### Impressão por USB direto (sem driver)
 
 Use quando o driver da impressora não funciona no computador. Por exemplo, a **Goldensky** não tem driver para Windows em processador **ARM**: sem ele, o comprovante sai cheio de símbolos (`[Content_Types].xml`, `PK`...). Nesse modo, o painel desenha o comprovante como imagem e manda direto pelo cabo USB, nos comandos ESC/POS que as impressoras térmicas entendem. Funciona no **Edge** e no **Chrome**.
@@ -125,6 +131,10 @@ O bloco `menu-dados` do `index.html` virou reserva: só aparece se o site não c
 Com **Voz ao chegar** ligado, o painel fala, por exemplo: *"Pedido novo! Número 4821, para entrega. 49 reais e 50, já pago no Pix."* Em **Voz**, escolha quem fala; o painel toca um exemplo ao trocar. A escolha fica salva no computador.
 
 As vozes mais naturais são as do **Microsoft Edge**: *Francisca*, *Thalita* e *Antonio (natural)*. No Chrome, a melhor é *Google português do Brasil*. As vozes do Windows (*Maria*, *Daniel*) são as mais robóticas. As naturais precisam de internet. Se aparecer a faixa amarela **O navegador bloqueou o som e a voz**, clique em **Ativar som e voz**, ou abra o painel pelo atalho acima.
+
+**Por cima dos outros sons:** com o **programa de impressão** aberto (versão 2 ou mais nova), quando chega um pedido ele abaixa os outros sons do computador (música, vídeo, iFood) para 15% do volume deles, deixa o painel no volume máximo e sobe o volume geral do Windows para pelo menos 60% se estiver mais baixo ou mudo. Quando a voz termina, tudo volta como estava. Se alguém mexer num volume durante o aviso, esse volume fica como a pessoa deixou. Para mudar as porcentagens, acrescente no destino do atalho do programa `-NivelOutros 15` e `-VolumeMinimo 60`; com `-VolumeMinimo 0` ele não mexe no volume geral.
+
+Isso só funciona com o painel aberto pelo atalho **Painel Fabi Burguer** (janela própria do navegador). Se o painel estiver numa aba do mesmo Chrome que toca música, a música não abaixa.
 
 ### Pedidos
 
