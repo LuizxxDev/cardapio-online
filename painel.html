@@ -236,6 +236,7 @@
       });
       if (p.observacao) { o.push({ c: "hr" }); T("Obs: " + p.observacao, { b: 1 }) }
       o.push({ c: "hr" }); o.push({ c: "row", l: "Subtotal", r: R(p.subtotal) });
+      if (descontoDe(p)) o.push({ c: "row", l: "Desconto (promoção)", r: "- " + R(descontoDe(p)) });
       if (p.tipo === "entrega") o.push({ c: "row", l: "Entrega", r: p.taxa == null ? "a confirmar" : p.taxa == 0 ? "Grátis" : R(p.taxa) });
       o.push({ c: "row", l: p.taxa == null && p.tipo === "entrega" ? "TOTAL SEM ENTREGA" : "TOTAL", r: R(p.total), b: 1, s: 1.25 });
       T("Pagamento: " + pag);
@@ -484,6 +485,8 @@
       if (p.tipo === "entrega" && p.taxa == null) return ["bg-amber-400/15 text-amber-300", "Taxa de entrega a confirmar · chamar o cliente"];
       return ["bg-stone-800 text-white", "Receber " + R(p.total) + (p.tipo === "retirada" ? " no balcão" : " na entrega")];
     }
+    /* desconto da promoção: o site grava o subtotal dos itens e o total já com desconto, então é a diferença */
+    function descontoDe(p) { var d = Math.round((Number(p.subtotal) + Number(p.taxa || 0) - Number(p.total)) * 100) / 100; return d > 0 ? d : 0 }
     function linhaValor(l, v, forte) { return '<div class="flex justify-between gap-3' + (forte ? ' text-base font-extrabold text-white' : '') + '"><span>' + l + '</span><span class="tabular-nums">' + v + '</span></div>' }
     function detalhes(p) {
       var av = aviso(p), itens = Array.isArray(p.itens) ? p.itens : [];
@@ -498,6 +501,7 @@
       h += '<div class="space-y-4 text-sm text-stone-300">';
       h += '<div><h3 class="text-xs font-bold uppercase tracking-wide text-stone-400">Valores</h3><div class="mt-1.5 space-y-0.5">'
         + linhaValor("Subtotal", R(p.subtotal))
+        + (descontoDe(p) ? linhaValor("Desconto (promoção)", "− " + R(descontoDe(p))) : '')
         + (p.tipo === "entrega" ? linhaValor("Entrega", p.taxa == null ? "a confirmar" : p.taxa == 0 ? "Grátis" : R(p.taxa)) : '')
         + linhaValor(p.taxa == null && p.tipo === "entrega" ? "Total sem entrega" : "Total", R(p.total), 1)
         + '<p class="pt-1">' + esc(p.pagamento || "") + (p.pix_status === "pago" ? ' <b class="text-emerald-400">pago</b>' : '') + '</p>'

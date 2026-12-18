@@ -126,6 +126,12 @@ O site confere o cardápio a cada minuto e de novo na hora de enviar o pedido. S
 
 O bloco `menu-dados` do `index.html` virou reserva: só aparece se o site não conseguir ler o banco.
 
+### Promoção
+
+Pedidos com itens a partir de R$ 50 ganham 10% de desconto nos itens. A taxa de entrega não entra na conta nem no desconto. O site mostra a promoção no topo e, no carrinho, quanto falta para ganhar. O pedido no painel e na impressão traz a linha **Desconto (promoção)**, e o total já vem com o desconto.
+
+Para mudar o valor mínimo ou a porcentagem, altere `promoMin` e `promoPct` no `CFG` do `index.html` **e** `PROMO_MIN` e `PROMO_PCT` em `supabase/functions/pix/calculo.js`, depois publique a função `pix` de novo. Os dois precisam ficar iguais: se ficarem diferentes, o Pix pelo site recusa o pedido. Para desligar, use `0` na porcentagem nos dois lugares.
+
 ### Voz
 
 Com **Voz ao chegar** ligado, o painel fala, por exemplo: *"Pedido novo! Número 4821, para entrega. 49 reais e 50, já pago no Pix."* Em **Voz**, escolha quem fala; o painel toca um exemplo ao trocar. A escolha fica salva no computador.

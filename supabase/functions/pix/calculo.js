@@ -1,6 +1,8 @@
 // Confere o pedido com os preços do cardápio guardado no banco (editado pelo painel). O valor cobrado no Pix sai daqui, nunca do navegador.
 
 const BUR = ["Tradicionais", "Especiais", "Frango & Cia"]; // categorias que aceitam adicionais (igual ao site)
+// promoção: itens a partir de PROMO_MIN reais ganham PROMO_PCT% de desconto (a entrega não entra). Igual a CFG.promoMin/promoPct no index.html
+export const PROMO_MIN = 50, PROMO_PCT = 10;
 export const TAXA_MAX = 30; // teto da taxa de entrega aceita (5 km × R$ 3 = R$ 15, com folga)
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -54,8 +56,11 @@ export function conferir(pedido, menu) {
     if (typeof taxa !== "number" || !isFinite(taxa) || taxa < 0 || taxa > TAXA_MAX) throw new Recusado("Para pagar com Pix pelo site, a taxa de entrega precisa estar calculada. Compartilhe sua localização ou escolha outra forma de pagamento.");
     taxa = r2(taxa);
   } else if (pedido.tipo !== "retirada") throw new Recusado("Escolha entrega ou retirada.");
-  const total = r2(subtotal + taxa);
+  // conta em centavos, igual ao site, para o desconto bater até o último centavo
+  const cent = Math.round(subtotal * 100);
+  const desconto = PROMO_PCT > 0 && cent >= Math.round(PROMO_MIN * 100) ? Math.round(cent * PROMO_PCT / 100) / 100 : 0;
+  const total = r2(subtotal - desconto + taxa);
   // o cliente só paga o valor que viu: se o preço mudou com a página aberta, pede para conferir
   if (typeof pedido.total === "number" && Math.abs(pedido.total - total) > 0.009) throw new Recusado("Os preços do cardápio mudaram. Recarregue a página e confira o pedido.");
-  return { itens: saida, subtotal, taxa, total };
+  return { itens: saida, subtotal, desconto, taxa, total };
 }
