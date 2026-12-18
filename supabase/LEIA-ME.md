@@ -132,6 +132,10 @@ Pedidos com itens a partir de R$ 50 ganham 10% de desconto nos itens. A taxa de 
 
 Para mudar o valor mínimo ou a porcentagem, altere `promoMin` e `promoPct` no `CFG` do `index.html` **e** `PROMO_MIN` e `PROMO_PCT` em `supabase/functions/pix/calculo.js`, depois publique a função `pix` de novo. Os dois precisam ficar iguais: se ficarem diferentes, o Pix pelo site recusa o pedido. Para desligar, use `0` na porcentagem nos dois lugares.
 
+### Tema de Natal
+
+O cardápio ganha pisca-pisca no topo, neve no banner, gorro no logo e a frase "Feliz Natal e boas festas". Com `natal: "auto"` no `CFG` do `index.html`, o tema liga sozinho de 1º de dezembro a 6 de janeiro (horário de Belém) e some depois, sem precisar mexer. Use `true` para deixar sempre ligado ou `false` para desligar. Para ver como fica fora da época, abra o site com `?natal=1` no fim do endereço; `?natal=0` mostra sem o tema. Quem pede "reduzir movimento" no celular vê as luzes paradas e sem neve.
+
 ### Voz
 
 Com **Voz ao chegar** ligado, o painel fala, por exemplo: *"Pedido novo! Número 4821, para entrega. 49 reais e 50, já pago no Pix."* Em **Voz**, escolha quem fala; o painel toca um exemplo ao trocar. A escolha fica salva no computador.
