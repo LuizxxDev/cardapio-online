@@ -23,7 +23,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$VERSAO = 2
+$VERSAO = 3
 $ORIGENS = @("https://fabi-burguer.vercel.app", "http://localhost:5500")
 $LIMITE = 4MB
 $host.UI.RawUI.WindowTitle = "Fabi Burguer - impressão (deixe aberto)"
@@ -41,18 +41,42 @@ public static class FabiRaw {
   [DllImport("winspool.drv", SetLastError = true)] static extern bool StartPagePrinter(IntPtr h);
   [DllImport("winspool.drv", SetLastError = true)] static extern bool EndPagePrinter(IntPtr h);
   [DllImport("winspool.drv", SetLastError = true)] static extern bool WritePrinter(IntPtr h, byte[] dados, int n, out int escritos);
-  public static void Enviar(string impressora, byte[] dados, string nome, string saida) {
+  [StructLayout(LayoutKind.Sequential)]
+  struct JOB_INFO_1 { public uint JobId; public IntPtr pPrinterName, pMachineName, pUserName, pDocument, pDatatype, pStatus; public uint Status; }
+  [DllImport("winspool.drv", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool GetJobW(IntPtr h, uint id, uint nivel, IntPtr dados, uint tam, out uint precisa);
+  [DllImport("winspool.drv", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool SetJobW(IntPtr h, uint id, uint nivel, IntPtr dados, uint comando);
+  // true = o comprovante já saiu da fila do Windows para a impressora; false = ainda está lá (sem papel, tampa aberta, desligada...)
+  public static bool Saiu(string impressora, int id, bool cancelar) {
+    IntPtr h;
+    if (!OpenPrinter(impressora, out h, IntPtr.Zero)) throw new Exception("nao abriu a impressora (erro " + Marshal.GetLastWin32Error() + ")");
+    try {
+      uint n; GetJobW(h, (uint)id, 1, IntPtr.Zero, 0, out n);
+      int erro = Marshal.GetLastWin32Error();
+      if (erro == 87) return true;                                // não está mais na fila
+      if (erro != 122) throw new Exception("nao leu a fila (erro " + erro + ")");
+      IntPtr b = Marshal.AllocHGlobal((int)n);
+      try {
+        if (!GetJobW(h, (uint)id, 1, b, n, out n)) { if (Marshal.GetLastWin32Error() == 87) return true; }
+        else { JOB_INFO_1 j = (JOB_INFO_1)Marshal.PtrToStructure(b, typeof(JOB_INFO_1)); if ((j.Status & 0x1080) != 0) return true; } // impresso ou concluído
+      } finally { Marshal.FreeHGlobal(b); }
+      if (cancelar) SetJobW(h, (uint)id, 0, IntPtr.Zero, 5);      // tira da fila: o painel manda de novo, sem sair repetido
+      return false;
+    } finally { ClosePrinter(h); }
+  }
+  public static int Enviar(string impressora, byte[] dados, string nome, string saida) {
     IntPtr h;
     if (!OpenPrinter(impressora, out h, IntPtr.Zero)) throw new Exception("nao abriu a impressora '" + impressora + "' (erro " + Marshal.GetLastWin32Error() + ")");
     try {
       DOCINFO di = new DOCINFO(); di.pDocName = nome; di.pDataType = "RAW"; di.pOutputFile = saida;
-      if (StartDocPrinter(h, 1, di) == 0) throw new Exception("a impressora recusou o trabalho (erro " + Marshal.GetLastWin32Error() + ")");
+      int id = StartDocPrinter(h, 1, di);
+      if (id == 0) throw new Exception("a impressora recusou o trabalho (erro " + Marshal.GetLastWin32Error() + ")");
       try {
         StartPagePrinter(h);
         int escritos;
         if (!WritePrinter(h, dados, dados.Length, out escritos) || escritos != dados.Length) throw new Exception("nao enviou tudo (erro " + Marshal.GetLastWin32Error() + ")");
         EndPagePrinter(h);
       } finally { EndDocPrinter(h); }
+      return id;
     } finally { ClosePrinter(h); }
   }
 }
@@ -309,6 +333,19 @@ function Invoke-Atender($cliente) {
     return
   }
 
+  # o comprovante já saiu da fila? POST com cancelar=1 desiste dele (a impressora parou) e o painel tenta de novo depois
+  if ($caminho -eq "/trabalho" -and ($metodo -eq "GET" -or $metodo -eq "POST")) {
+    $id = 0; if ($partes[1] -match '[?&]id=(\d{1,9})(&|$)') { $id = [int]$Matches[1] }
+    if ($id -le 0 -or -not $alvo) { Send-Resposta $fluxo 400 "Bad Request" @{ ok = $false; erro = "trabalho inválido" } $origem; return }
+    try {
+      $cancelar = $metodo -eq "POST" -and $partes[1] -match '[?&]cancelar=1(&|$)'
+      $saiu = [FabiRaw]::Saiu($alvo, $id, $cancelar)
+      if ($cancelar -and -not $saiu) { Write-Host ("{0:HH:mm:ss}  ATENÇÃO: a impressora parou. Confira papel, tampa, cabo e energia." -f (Get-Date)) -ForegroundColor Red }
+      Send-Resposta $fluxo 200 "OK" @{ ok = $true; pronto = $saiu } $origem
+    } catch { Send-Resposta $fluxo 500 "Internal Server Error" @{ ok = $false; erro = $_.Exception.Message } $origem }
+    return
+  }
+
   if ($metodo -eq "POST" -and $caminho -eq "/imprimir") {
     $tam = 0; [void][int]::TryParse($cab['content-length'], [ref]$tam)
     if ($tam -le 0 -or $tam -gt $LIMITE) { Send-Resposta $fluxo 413 "Payload Too Large" @{ ok = $false; erro = "comprovante vazio ou grande demais" } $origem; return }
@@ -322,12 +359,13 @@ function Invoke-Atender($cliente) {
     }
     if ($corpo.Length -ne $tam) { Send-Resposta $fluxo 400 "Bad Request" @{ ok = $false; erro = "comprovante incompleto" } $origem; return }
     $dados = $corpo.ToArray()
+    $trabalho = 0
     try {
       if ($Arquivo) { $f = [IO.File]::Open($Arquivo, 'Append'); $f.Write($dados, 0, $dados.Length); $f.Close(); $alvo = "arquivo de teste" }
       elseif (-not $alvo) { throw "nenhuma impressora com o driver Generic / Text Only foi encontrada no Windows" }
-      else { [FabiRaw]::Enviar($alvo, $dados, "Fabi Burguer - pedido", $null) }
-      Write-Host ("{0:HH:mm:ss}  impresso em {1} ({2} bytes)" -f (Get-Date), $alvo, $dados.Length) -ForegroundColor Green
-      Send-Resposta $fluxo 200 "OK" @{ ok = $true; impressora = $alvo } $origem
+      else { $trabalho = [FabiRaw]::Enviar($alvo, $dados, "Fabi Burguer - pedido", $null) }
+      Write-Host ("{0:HH:mm:ss}  enviado para {1} ({2} bytes)" -f (Get-Date), $alvo, $dados.Length) -ForegroundColor Green
+      Send-Resposta $fluxo 200 "OK" @{ ok = $true; impressora = $alvo; trabalho = $trabalho } $origem
     } catch {
       Write-Host ("{0:HH:mm:ss}  ERRO: {1}" -f (Get-Date), $_.Exception.Message) -ForegroundColor Red
       Send-Resposta $fluxo 500 "Internal Server Error" @{ ok = $false; erro = $_.Exception.Message } $origem
