@@ -18,7 +18,7 @@ O comprovante termina com o que falta fazer: **RECEBER R$ X NA ENTREGA** (ou **N
 7. Abra **Project Settings > API Keys** e copie a **Publishable key** (`sb_publishable_...`). Em **Data API**, copie a **Project URL**.
 8. Coloque as duas em `pedidos-config.js`, publique o site e confira se `/painel` mostra a tela de login.
 
-**Nunca coloque no site a secret key nem a `service_role`.** A publishable key é pública: com ela, um visitante só consegue inserir pedido, nunca ler.
+**Nunca coloque no site a secret key nem a `service_role`.** A publishable key é pública: com ela, um visitante só lê o cardápio e o status da loja. Os pedidos entram pela função `pix`, que confere tudo, e ninguém de fora consegue ler.
 
 ## 2. Preparar o computador Windows (uma vez)
 
@@ -66,6 +66,8 @@ Use quando a impressora só funciona com o driver **Generic / Text Only** do Win
 2. Na primeira vez, o navegador (Chrome ou Edge) pergunta se o site pode **acessar apps e serviços neste dispositivo**: clique em **Permitir**. Se clicar em Bloquear sem querer, o painel avisa; clique no ícone de informações do site (no alto da janela) e mude para Permitir.
 3. Em **Formato**, deixe **Imagem** (sai com acentos e o QR da localização) e clique em **Imprimir teste**. Se sair um comprovante bonito, pronto. Se sair símbolos ou nada, escolha **Só texto**: sai sem acentos e sem o QR da localização, mas funciona em qualquer impressora térmica.
 
+**Sem papel, tampa aberta ou impressora desligada** (programa versão 3 ou mais nova): o painel espera o comprovante sair da fila do Windows. Se ficar parado por 25 segundos, aparece a faixa vermelha, a voz avisa, e o pedido volta para **Aguardando impressão** e sai sozinho quando a impressora voltar.
+
 Se o programa estiver fechado quando chegar um pedido, aparece uma faixa vermelha, a voz avisa e o pedido fica **Aguardando impressão**: ao abrir o programa, ele sai sozinho em até 15 segundos. O programa só aceita pedidos do painel da Fabi Burguer e só escuta o próprio computador.
 
 **Atualizar o programa** (quando houver versão nova): feche a janela azul **Fabi Burguer - impressão**, cole no PowerShell o comando abaixo e abra o atalho **Fabi Burguer - impressão** de novo. A janela mostra a versão.
@@ -107,11 +109,15 @@ Se aparecer *"O Windows ainda está usando o driver antigo"*, refaça a troca pa
 No topo do painel, em **Loja no site**:
 
 - **Horário automático**: o site abre e fecha sozinho, no horário configurado. É o modo normal.
-- **Abrir agora**: abre o site mesmo fora do horário. Fica aberto até você voltar ao automático.
-- **Fechar agora**: fecha o site mesmo dentro do horário, por exemplo num feriado. Fica fechado até você abrir ou voltar ao automático.
+- **Abrir agora**: abre o site mesmo fora do horário, até meia-noite. Tocado depois das 23h ou de madrugada, vale por 3 horas. Depois volta sozinho ao automático.
+- **Fechar agora**: fecha o site mesmo dentro do horário, até as 6h da manhã seguinte. Depois volta sozinho ao automático. Para fechar vários dias (férias), use **Pausar** com **até eu retomar**.
 - **Pausar**: para de aceitar pedidos por 15 min, 30 min, 1 hora ou até você retomar. Use quando a cozinha lotar. Com prazo, volta sozinho ao horário automático.
 
 O site confere o status a cada minuto. Se o banco estiver fora do ar, o site segue só o horário.
+
+**Só vender com este painel aberto:** com essa opção ligada (é o normal), o site pausa os pedidos quando nenhum painel dá sinal por 10 minutos, porque ninguém os imprimiria. Ao abrir o painel, os pedidos voltam em até 1 minuto. Abra o painel antes das 19h.
+
+**Horário de funcionamento:** o site e a função leem da tabela `loja`, coluna `horarios` (0 = domingo … 6 = sábado). Para mudar, altere lá pelo SQL Editor. O `horarios` do `CFG` no `index.html` é só reserva.
 
 ### Cardápio
 
@@ -148,12 +154,15 @@ Isso só funciona com o painel aberto pelo atalho **Painel Fabi Burguer** (janel
 
 ### Pedidos
 
-- Deixe o painel aberto em **um computador só**. Dois painéis abertos imprimem cada pedido duas vezes.
+- Deixe a impressão automática ligada em **um computador só**. Dois painéis não imprimem o mesmo pedido, mas o pedido pode sair no computador errado.
 - A bolinha no topo mostra a conexão: verde é conectado; amarelo está reconectando. Além do tempo real, o painel procura pedidos novos a cada 20 segundos.
-- Pedidos que chegaram com o painel fechado aparecem na lista. Os da última hora imprimem sozinhos ao abrir; os mais antigos têm o botão **Imprimir**.
-- Pedidos feitos em `?aberto=1` saem com **TESTE · NÃO PREPARAR**.
+- Pedidos que chegaram com o painel fechado aparecem na lista. Os da última hora imprimem sozinhos ao abrir.
+- **Atrasado:** pedido com mais de 1 hora sem imprimir fica no alto da tela, em vermelho e com aviso de voz, por até 4 dias. Veja se o cliente foi atendido e toque em **Imprimir** ou **Já resolvi**.
+- **Cancelar pedido** fica nos detalhes e pede um segundo toque. O pedido sai do total vendido. Se já foi pago no Pix, faça a devolução no app do Mercado Pago: o painel não devolve dinheiro. Pix devolvido por lá aparece como cancelado sozinho.
+- Pedidos feitos em `?aberto=1` aparecem na lista como **TESTE**, sem som e sem imprimir sozinhos. Para ver no papel, toque em **Imprimir**.
 - Os pedidos ficam 30 dias no banco e depois são apagados automaticamente. Para mudar o prazo, altere `supabase/pedidos.sql` e a Política de Privacidade juntos.
-- Para evitar abuso, o banco recusa mais de 4 pedidos do mesmo telefone em 10 minutos e mais de 40 pedidos no total em 10 minutos.
+- Para evitar abuso, o banco recusa, a cada 10 minutos, mais de 4 pedidos do mesmo telefone, mais de 10 da mesma conexão e mais de 120 no total.
+- **Cópia de segurança:** o plano grátis do Supabase não guarda cópias. No fim do painel, toque em **Baixar cópia** uma vez por semana. O arquivo tem dados de clientes: guarde em lugar seguro.
 
 ## 4. Pix pelo Mercado Pago
 
@@ -164,7 +173,11 @@ Com `pixOnline: true` no `index.html`, o Pix é cobrado pelo Mercado Pago:
 3. O cliente paga no app do banco. O Mercado Pago avisa a função, que confere o pagamento direto na API antes de marcar como **pago**.
 4. Só então o painel fala e imprime. O comprovante sai com **PAGO NO PIX**.
 
-Dinheiro, cartão de crédito e cartão de débito imprimem e são anunciados na hora.
+Dinheiro, cartão de crédito e cartão de débito passam pela mesma função (`pix/pedido`), com as mesmas conferências, e imprimem e são anunciados na hora.
+
+Na tela do Pix, o cliente pode trocar para **cartão ou dinheiro**: a função cancela a cobrança no Mercado Pago antes, para ninguém pagar duas vezes.
+
+A função também recusa pedido com a loja fechada, fora do raio ou com taxa menor que a possível para a localização. Se mudar preço por km, raio, distância grátis ou coordenadas no `CFG` do `index.html`, mude também `ENTREGA` em `supabase/functions/pix/calculo.js` e publique a função.
 
 **Configuração (uma vez):**
 

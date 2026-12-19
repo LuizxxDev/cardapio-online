@@ -81,6 +81,11 @@ textarea {
   opacity: .72
 }
 
+/* item esgotado: só a foto apaga; nome e preço continuam legíveis */
+.esg .foto {
+  opacity: .45
+}
+
 html {
   scroll-padding-top: env(safe-area-inset-top, 0px)
 }
@@ -365,6 +370,11 @@ button,
 /* abre espaço para as luzes não encostarem nas categorias fixas */
 .natal #nav {
   padding-top: 1.1rem
+}
+
+/* e para não encostarem no aviso de loja fechada */
+.natal #closed > div {
+  padding-top: 1.5rem
 }
 
 /* neve caindo atrás do texto do topo */

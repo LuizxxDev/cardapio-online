@@ -75,6 +75,8 @@
       </div>
       <p id="usbErro" role="alert" class="mb-4 hidden rounded-2xl bg-rose-600 p-4 font-extrabold text-white"></p>
 
+      <div id="atrasados" role="alert" class="mb-4 hidden rounded-2xl bg-rose-600 p-4 text-white"></div>
+
       <div id="abas" role="group" aria-label="Telas do painel" class="mb-4 inline-flex gap-1 rounded-2xl bg-stone-900 p-1">
         <button type="button" data-aba="pedidos" aria-pressed="true" class="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-extrabold text-stone-300 transition hover:text-white aria-pressed:bg-white aria-pressed:text-black">Pedidos<span id="abaN" class="hidden min-w-[1.5rem] rounded-full bg-amber-400 px-1.5 text-center text-black"></span></button>
         <button type="button" data-aba="cardapio" aria-pressed="false" class="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-extrabold text-stone-300 transition hover:text-white aria-pressed:bg-white aria-pressed:text-black">Cardápio</button>
@@ -124,6 +126,7 @@
             </div>
             <label class="mt-3 flex min-h-[44px] items-center justify-between gap-3 text-sm font-bold">Pausar por
               <select id="pausaMin" class="min-h-[44px] rounded-xl border-0 bg-stone-800 px-3 text-base text-white ring-1 ring-white/10"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">1 hora</option><option value="0">até eu retomar</option></select></label>
+            <label class="mt-2 flex min-h-[44px] cursor-pointer items-start gap-3 border-t border-white/10 pt-3 text-sm"><input id="exigir" type="checkbox" checked class="mt-0.5 h-5 w-5 shrink-0 accent-red-600"><span><b class="block text-white">Só vender com este painel aberto</b><span class="text-stone-400">Se o painel ficar 10 minutos fechado, o site pausa os pedidos. Volta sozinho quando o painel abrir.</span></span></label>
             <p id="lojaErro" role="alert" class="mt-1 text-sm font-bold text-rose-400 empty:hidden"></p>
           </section>
 
@@ -135,7 +138,7 @@
             <p id="vendTotal" class="mt-1 font-display text-3xl font-extrabold tabular-nums text-white">R$ 0,00</p>
             <p id="vendQtd" class="text-sm text-stone-400">Nenhuma venda ainda</p>
             <dl id="vendas" class="mt-3 grid grid-cols-2 gap-2"></dl>
-            <p class="mt-3 text-xs text-stone-500">Pix só conta quando o pagamento foi confirmado. Pedidos de teste não entram.</p>
+            <p class="mt-3 text-xs text-stone-500">Pix só conta quando o pagamento foi confirmado. Pedidos cancelados e de teste não entram.</p>
           </section>
 
           <section aria-labelledby="impT" class="order-4 rounded-2xl bg-stone-900 p-4">
@@ -168,6 +171,13 @@
             <button id="testeVoz" type="button" class="mt-3 min-h-[44px] w-full rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97]">Testar voz</button>
             <p id="vozDica" class="mt-3 hidden text-sm text-amber-300"></p>
             <p class="mt-4 text-xs leading-relaxed text-stone-400">Deixe esta página aberta durante o expediente, em um único computador. Para imprimir sem a janela de confirmação pelo Windows, abra pelo atalho com <code>--kiosk-printing</code> (veja o guia).</p>
+          </section>
+
+          <section aria-labelledby="copT" class="order-5 rounded-2xl bg-stone-900 p-4">
+            <h2 id="copT" class="font-display text-lg font-extrabold text-white">Cópia de segurança</h2>
+            <p class="mt-1 text-sm text-stone-400">Baixa o cardápio e os pedidos dos últimos 30 dias. O arquivo tem nome, telefone e endereço de clientes: guarde em lugar seguro.</p>
+            <button id="copia" type="button" class="mt-3 min-h-[44px] w-full rounded-xl bg-stone-800 px-4 text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97] disabled:opacity-60">Baixar cópia</button>
+            <p id="copiaSt" role="status" class="mt-2 text-sm font-bold text-stone-400"></p>
           </section>
         </aside>
       </div>
@@ -203,7 +213,7 @@
   <div id="recibo" aria-hidden="true"></div>
 
   <script>
-    var P = { sb: null, vistos: {}, abertos: {}, vencidos: {}, verNaoPagos: false, pedidos: {}, fila: [], imprimindo: false, ultimo: null, poll: 0, canal: null };
+    var P = { sb: null, vistos: {}, abertos: {}, vencidos: {}, verNaoPagos: false, pedidos: {}, mexi: {}, confirma: 0, fila: [], imprimindo: false, atual: null, ultimo: null, poll: 0, canal: null };
     var $ = function (i) { return document.getElementById(i) };
     /* tudo que vem do banco foi digitado por visitantes: sempre escapar */
     var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] }) };
@@ -227,6 +237,7 @@
       T("#" + p.numero, { a: "c", s: 2.4, b: 1 });
       T(p.tipo === "retirada" ? "RETIRADA NO BALCÃO" : "ENTREGA", { a: "c", s: 1.2, b: 1 });
       T(data(p.criado_em), { a: "c" });
+      if (p.cancelado_em) o.push({ c: "box", t: "CANCELADO · NÃO PREPARAR" });
       o.push({ c: "box", t: p.pix_status === "pago" ? "PAGO NO PIX · " + R(p.total) : p.pix_status ? "PIX NÃO CONFIRMADO · NÃO PREPARAR" : p.tipo === "entrega" && p.taxa == null ? "TAXA A CONFIRMAR · CHAMAR O CLIENTE" : "RECEBER " + R(p.total) + (p.tipo === "retirada" ? " NO BALCÃO" : " NA ENTREGA") });
       o.push({ c: "hr" });
       (Array.isArray(p.itens) ? p.itens : []).forEach(function (i) {
@@ -348,10 +359,22 @@
         q.then(function (st) { LOCAL.negado = st.indexOf("denied") > -1; desenharUSB() });
       });
     }
+    /* programa versão 3: o Windows aceita o pedido mesmo sem papel, então espera ele sair da fila da impressora. Parado por 25 s = não imprimiu */
+    function saiuDaFila(id) {
+      var ini = Date.now();
+      return (function ver() {
+        var desistir = Date.now() - ini > 25000;
+        return fetch(LOCAL_URL + "/trabalho?id=" + id + (desistir ? "&cancelar=1" : ""), { method: desistir ? "POST" : "GET", cache: "no-store" }).then(function (r) { return r.json() }).then(function (j) {
+          if (j.pronto) return;
+          if (desistir) throw new Error("a impressora parou. Confira o papel, a tampa, o cabo e a energia");
+          return new Promise(function (ok) { setTimeout(ok, 700) }).then(ver);
+        });
+      })();
+    }
     function imprimirLocal(p) {
       try { var bytes = bytesRecibo(p) } catch (e) { usbMsg("Não consegui montar o comprovante: " + e.message, true); return Promise.resolve(false) }
       return fetch(LOCAL_URL + "/imprimir", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: bytes })
-        .then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.ok) throw new Error(j.erro || "a impressora não aceitou") }) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.ok) throw new Error(j.erro || "a impressora não aceitou"); return j.trabalho ? saiuDaFila(j.trabalho) : null }) })
         .then(function () { usbMsg("", false); if (!LOCAL.ok) localStatus(); return true }, function (e) {
           var semProg = e instanceof TypeError; LOCAL.ok = false; desenharUSB();
           usbMsg((semProg ? "O programa de impressão não está aberto neste computador. Abra o atalho Fabi Burguer - impressão." : "A impressão falhou: " + e.message + ".") + " O pedido #" + p.numero + " não foi impresso.", true);
@@ -414,11 +437,15 @@
     /* pedidos recentes que ficaram sem imprimir (impressora desligada, por exemplo) saem quando ela volta */
     function pendentes() {
       if (!$("auto").checked) return;
-      Object.keys(P.pedidos).forEach(function (k) { var p = P.pedidos[k]; if (liberado(p) && !p.impresso_em && Date.now() - new Date(p.pago_em || p.criado_em) < 60 * 60 * 1000) enfileirar(p) });
+      Object.keys(P.pedidos).forEach(function (k) { if (sozinho(P.pedidos[k])) enfileirar(P.pedidos[k]) });
     }
-    function desmarcar(p) {
+    /* imprime sem ninguém mandar: pedido valendo, da última hora, que ainda não saiu. Os mais antigos viram aviso de atrasado */
+    function sozinho(p) { return $("auto").checked && aImprimir(p) && !atrasado(p) }
+    function aImprimir(p) { return liberado(p) && !p.impresso_em && !p.cancelado_em && !p.conferido_em && !p.teste }
+    function atrasado(p) { return aImprimir(p) && Date.now() - new Date(p.pago_em || p.criado_em) >= 60 * 60 * 1000 }
+    function desmarcar(p, vez) {
       p.impresso_em = null; desenhar();
-      P.sb.from("pedidos").update({ impresso_em: null }).eq("id", p.id).then(function () { });
+      P.sb.from("pedidos").update({ impresso_em: null }).eq("id", p.id).then(function (r) { if (r.error && (vez || 0) < 5) setTimeout(function () { if (!p.impresso_em) desmarcar(p, (vez || 0) + 1) }, 5000) });
     }
     function imprimir(p) {
       if ($("modoImp").value === "usb") return imprimirUSB(p);
@@ -446,12 +473,13 @@
     }
     function proximo() {
       if (P.imprimindo || !P.fila.length) return;
-      P.imprimindo = true; var x = P.fila.shift(), p = x.p;
+      P.imprimindo = true; var x = P.fila.shift(), p = x.p; P.atual = p.id;
+      if (p.cancelado_em && !x.manual) { P.imprimindo = false; return proximo() }
       reservar(p, x.manual).then(function (st) {
-        if (st === "ja") { P.imprimindo = false; if (!p.impresso_em) p.impresso_em = new Date().toISOString(); desenhar(); return proximo() }
+        if (st === "ja") { P.imprimindo = false; P.atual = null; if (!p.impresso_em) p.impresso_em = new Date().toISOString(); desenhar(); return proximo() }
         if (st === "reservado") desenhar();
         imprimir(p).then(function (deu) {
-          P.imprimindo = false;
+          P.imprimindo = false; P.atual = null;
           if (deu === false) {
             if (p.id && st === "reservado") desmarcar(p); else desenhar();
             if ($("voz").checked && !(Date.now() - (proximo.aviso || 0) < 60000)) { proximo.aviso = Date.now(); var nm = p.numero; setTimeout(function () { falar("Atenção! A impressora não imprimiu o pedido " + nm + ".") }, 1500) }
@@ -462,7 +490,7 @@
     }
     function enfileirar(p, manual) { if (P.fila.some(function (x) { return x.p.id === p.id })) return; P.fila.push({ p: p, manual: !!manual }); proximo() }
     function marcar(p) {
-      var agora = new Date().toISOString(); p.impresso_em = agora; desenhar();
+      var agora = new Date().toISOString(); p.impresso_em = agora; P.mexi[p.id] = 1; desenhar();
       P.sb.from("pedidos").update({ impresso_em: agora }).eq("id", p.id).then(function (r) { if (r.error) console.warn("não marcou impresso", r.error.message) });
     }
 
@@ -479,6 +507,7 @@
     function ico(n, c) { return '<svg aria-hidden="true" viewBox="0 0 24 24" class="' + (c || "h-4 w-4") + ' shrink-0" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">' + ICO[n] + '</svg>' }
     /* detalhes do pedido no próprio cartão: o que preparar, onde entregar e como cobrar */
     function aviso(p) {
+      if (p.cancelado_em) return ["bg-rose-500/10 text-rose-300", p.pix_status === "pago" ? "Cancelado · devolva " + R(p.total) + " pelo app do Mercado Pago" : p.pago_em ? "Cancelado · Pix devolvido" : "Cancelado · não preparar"];
       if (p.pix_status === "pago") return ["bg-emerald-400/10 text-emerald-300", "Pago no Pix · " + R(p.total)];
       if (p.pix_status === "pendente") return ["bg-sky-400/10 text-sky-300", "Aguardando o Pix · ainda não preparar"];
       if (p.pix_status) return ["bg-stone-800 text-stone-300", "Pix não pago · não preparar"];
@@ -512,11 +541,33 @@
         + (p.referencia ? '<p class="break-words">Ref.: ' + esc(p.referencia) + '</p>' : '')
         + (p.mapa && MAPA_OK.test(p.mapa) ? '<a class="mt-1 inline-flex min-h-[44px] items-center gap-1.5 font-bold text-sky-300 underline underline-offset-2 hover:text-white" href="' + esc(p.mapa) + '" target="_blank" rel="noopener">' + ico("pino") + 'Ver no mapa</a>' : '')
         + '</div></div>';
-      return h + '</div></div>';
+      h += '</div></div>';
+      var c = P.confirma === p.id;
+      if (p.cancelado_em) { if (p.pix_status !== "cancelado") h += '<button type="button" data-reativar="' + esc(p.id) + '" class="' + BTN + 'mt-4 bg-stone-800 text-white ring-1 ring-white/10 hover:bg-stone-700">Desfazer cancelamento</button>' }
+      else if (liberado(p)) h += '<button type="button" data-cancelar="' + esc(p.id) + '" class="' + BTN + 'mt-4 ' + (c ? 'bg-rose-600 text-white' : 'bg-stone-800 text-rose-300 ring-1 ring-white/10 hover:bg-stone-700') + '">' + ico("x") + (c ? 'Toque de novo para cancelar' : 'Cancelar pedido') + '</button>' + (c && p.pix_status === "pago" ? '<p class="mt-2 text-sm font-bold text-amber-300">O painel não devolve o dinheiro: faça a devolução no app do Mercado Pago.</p>' : '');
+      return h;
+    }
+    /* cancelar, desfazer ou marcar como resolvido */
+    function mudarPedido(p, campos) {
+      P.sb.from("pedidos").update(campos).eq("id", p.id).select("id").then(function (r) {
+        P.confirma = 0; if (r.error || !r.data || !r.data.length) { usbMsg("Não salvou a mudança no pedido #" + p.numero + ". Confira a internet e tente de novo.", true); return desenhar() }
+        P.mexi[p.id] = 1; Object.assign(p, campos); desenhar();
+      });
     }
     var BTN = "inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm sm:px-4 font-extrabold transition active:scale-[.97] ";
+    function de12h(p) { return Date.now() - new Date(p.criado_em) < 12 * 3600 * 1000 }
+    /* pedido que passou de 1 hora sem imprimir: fica no alto da tela, com voz, até alguém imprimir ou resolver */
+    function avisarAtrasados(l) {
+      $("atrasados").classList.toggle("hidden", !l.length);
+      var t = l.length ? '<p class="font-display text-lg font-extrabold">' + (l.length === 1 ? "1 pedido não foi impresso" : l.length + " pedidos não foram impressos") + '</p><p class="mt-1 text-sm font-bold">' + l.map(function (p) { return "#" + esc(p.numero) + " (" + data(p.criado_em) + (p.pix_status === "pago" ? ", pago no Pix" : "") + ")" }).join(" · ") + '</p><p class="mt-1 text-sm">Veja se o cliente foi atendido. Depois, toque em Imprimir ou em Já resolvi no pedido.</p>' : "";
+      if ($("atrasados").innerHTML !== t) $("atrasados").innerHTML = t;
+      if (l.length > (P.atrasoDito || 0) && $("voz").checked) falar("Atenção! " + (l.length === 1 ? "Um pedido não foi impresso." : l.length + " pedidos não foram impressos.") + " Confira no painel.");
+      P.atrasoDito = l.length;
+    }
     function desenhar() {
-      var todos = Object.keys(P.pedidos).map(function (k) { return P.pedidos[k] }).sort(function (a, b) { return b.id - a.id });
+      var peso = function (p) { return atrasado(p) ? 1 : 0 };
+      var todos = Object.keys(P.pedidos).map(function (k) { return P.pedidos[k] }).filter(function (p) { return de12h(p) || atrasado(p) || P.mexi[p.id] }).sort(function (a, b) { return peso(b) - peso(a) || b.id - a.id });
+      avisarAtrasados(todos.filter(atrasado));
       todos.forEach(function (p) { P.vencidos[p.id] = p.pix_status === "pendente" && vencido(p) });
       vendas(todos);
       var naoPagos = todos.filter(function (p) { return situacao(p)[2] === "nao" }).length;
@@ -526,17 +577,17 @@
       $("verNaoPagos").setAttribute("aria-pressed", P.verNaoPagos ? "true" : "false");
       $("verNaoPagos").textContent = P.verNaoPagos ? "Esconder Pix não pagos" : naoPagos + (naoPagos === 1 ? " Pix não pago escondido · mostrar" : " Pix não pagos escondidos · mostrar");
       $("cont").textContent = l.length ? l.length + (l.length === 1 ? " pedido" : " pedidos") : "";
-      var n = { fila: 0, pix: 0, ok: 0 };
+      var n = { fila: 0, pix: 0, ok: 0, atraso: 0 };
       l.forEach(function (p) { var e = situacao(p)[2]; if (e in n) n[e]++ });
-      $("abaN").textContent = n.fila || ""; $("abaN").classList.toggle("hidden", !n.fila);
+      var falta = n.fila + n.atraso; $("abaN").textContent = falta || ""; $("abaN").classList.toggle("hidden", !falta);
       $("resumo").innerHTML = (n.fila ? '<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 text-sm font-extrabold text-black">' + ico("imp") + n.fila + ' a imprimir</span>' : '')
         + (n.pix ? '<span class="inline-flex items-center gap-1.5 rounded-full bg-sky-400/15 px-3 py-1 text-sm font-bold text-sky-300">' + ico("relogio") + n.pix + ' aguardando Pix</span>' : '')
         + (n.ok ? '<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/10 px-3 py-1 text-sm font-bold text-emerald-300">' + ico("ok") + n.ok + (n.ok === 1 ? ' impresso' : ' impressos') + '</span>' : '');
       $("lista").innerHTML = l.map(function (p) {
-        var st = situacao(p), e = st[2], fila = e === "fila", morto = e === "nao";
-        var anel = fila ? "ring-2 ring-amber-400/80" : e === "pix" ? "ring-1 ring-sky-400/40" : "ring-1 ring-white/5";
-        var pill = { fila: "bg-amber-400 text-black", pix: "bg-sky-400/15 text-sky-300", ok: "bg-emerald-400/10 text-emerald-300", nao: "bg-stone-800 text-stone-400" }[e];
-        var icone = { fila: "imp", pix: "relogio", ok: "ok", nao: "x" }[e];
+        var st = situacao(p), e = st[2], fila = e === "fila" || e === "atraso", morto = e === "nao" || e === "canc";
+        var anel = e === "atraso" ? "ring-2 ring-rose-500" : fila ? "ring-2 ring-amber-400/80" : e === "pix" ? "ring-1 ring-sky-400/40" : "ring-1 ring-white/5";
+        var pill = { fila: "bg-amber-400 text-black", pix: "bg-sky-400/15 text-sky-300", ok: "bg-emerald-400/10 text-emerald-300", nao: "bg-stone-800 text-stone-400", canc: "bg-rose-500/15 text-rose-300", visto: "bg-stone-800 text-stone-300", atraso: "bg-rose-600 text-white" }[e];
+        var icone = { fila: "imp", pix: "relogio", ok: "ok", nao: "x", canc: "x", visto: "ok", atraso: "imp" }[e];
         var aberto = p.id in P.abertos ? P.abertos[p.id] : fila || e === "pix", did = "det-" + esc(p.id);
         var novo = fila && !P.vistos[p.id] && Date.now() - new Date(p.pago_em || p.criado_em) < 120000; P.vistos[p.id] = 1;
         return '<li class="rounded-2xl bg-stone-900 p-4 ' + anel + (morto ? ' opacity-60' : '') + (novo ? ' chegou' : '') + '">'
@@ -548,11 +599,11 @@
           + (p.teste ? '<span class="rounded-md bg-amber-400/15 px-1.5 py-0.5 text-xs font-extrabold text-amber-300">TESTE</span>' : '')
           + '</div>'
           + '<p class="mt-1.5 break-words font-bold text-white">' + esc(p.nome) + '</p>'
-          + '<p class="mt-0.5 text-sm text-stone-400"><span class="tabular-nums">' + hora(p.criado_em) + '</span> · ' + (p.tipo === "retirada" ? "Retirada" : "Entrega") + ' · <b class="tabular-nums text-stone-200">' + R(p.total) + '</b> · ' + esc(p.pagamento) + (p.pix_status === "pago" ? ' <b class="text-emerald-400">pago</b>' : '') + '</p>'
+          + '<p class="mt-0.5 text-sm text-stone-400"><span class="tabular-nums">' + (de12h(p) ? hora : data)(p.criado_em) + '</span> · ' + (p.tipo === "retirada" ? "Retirada" : "Entrega") + ' · <b class="tabular-nums text-stone-200">' + R(p.total) + '</b> · ' + esc(p.pagamento) + (p.pix_status === "pago" ? ' <b class="text-emerald-400">pago</b>' : '') + '</p>'
           + '<button type="button" data-det="' + esc(p.id) + '" aria-expanded="' + aberto + '" aria-controls="' + did + '" class="-ml-2 mt-1 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-bold text-stone-300 transition hover:bg-stone-800 hover:text-white">' + ico("seta", "h-4 w-4 transition-transform" + (aberto ? " rotate-180" : "")) + (aberto ? 'Esconder detalhes' : 'Ver detalhes do pedido') + '</button>'
           + '</div>'
-          + '<div class="flex gap-2 sm:shrink-0">'
-
+          + '<div class="flex flex-wrap gap-2 sm:shrink-0">'
+          + (e === "atraso" ? '<button type="button" data-visto="' + esc(p.id) + '" class="' + BTN + 'flex-1 bg-white text-black hover:bg-stone-200 sm:flex-none">' + ico("ok") + 'Já resolvi</button>' : '')
           + (zap(p.telefone) ? '<a class="' + BTN + 'flex-1 bg-stone-800 text-green-400 ring-1 ring-white/10 hover:bg-stone-700 hover:text-green-300 sm:flex-none" href="https://wa.me/' + zap(p.telefone) + '" target="_blank" rel="noopener" aria-label="WhatsApp do cliente ' + esc(p.nome) + '">' + ico("zap") + 'WhatsApp</a>' : '')
           + '<button type="button" data-id="' + esc(p.id) + '" class="' + BTN + 'flex-1 sm:flex-none ' + (fila ? 'bg-red-600 text-white hover:brightness-110' : 'bg-stone-800 text-white ring-1 ring-white/10 hover:bg-stone-700') + '">' + ico("imp") + (p.impresso_em ? 'Imprimir de novo' : 'Imprimir') + '</button>'
           + '</div></div>'
@@ -577,7 +628,7 @@
       var t = {}, qtd = 0, soma = 0;
       FORMAS.forEach(function (f) { t[f[0]] = { v: 0, n: 0 } });
       todos.forEach(function (p) {
-        if (p.teste) return;
+        if (p.teste || p.cancelado_em || !de12h(p)) return;
         var f = String(p.pagamento || "");
         if (f === "Pix" && p.pix_status !== "pago") return;
         if (!t[f]) t[f] = { v: 0, n: 0, outro: true };
@@ -593,6 +644,10 @@
       }).join("");
     }
     function situacao(p) {
+      if (p.cancelado_em) return ["", "Cancelado", "canc"];
+      if (p.conferido_em && !p.impresso_em) return ["", "Resolvido sem imprimir", "visto"];
+      if (p.teste && !p.impresso_em && liberado(p)) return ["", "Teste · não imprime sozinho", "visto"];
+      if (atrasado(p)) return ["", "Atrasado · não foi impresso", "atraso"];
       if (p.impresso_em) return ["text-emerald-400", "Impresso às " + hora(p.impresso_em), "ok"];
       if (p.pix_status === "pendente" && vencido(p)) return ["text-stone-500", "Pix vencido", "nao"];
       if (p.pix_status === "pendente") return ["font-bold text-sky-300", "Aguardando Pix" + (p.pix_expira ? ' · <span data-expira="' + esc(p.pix_expira) + '">' + faltaTxt(p.pix_expira) + '</span>' : ''), "pix"];
@@ -600,22 +655,23 @@
       return ["font-bold text-amber-300", "Aguardando impressão", "fila"];
     }
     function chegou(p) {
+      if (p.teste || p.cancelado_em || p.conferido_em || atrasado(p)) return; // teste aparece na lista, sem som e sem imprimir
       if ($("som").checked) abaixarOutros().then(function () { bip(); setTimeout(voltarOutros, 1500) });
       if ($("voz").checked) setTimeout(function () { falar(anuncio(p)) }, $("som").checked ? 700 : 0);
-      if ($("auto").checked && !p.impresso_em) enfileirar(p);
+      if (sozinho(p)) enfileirar(p);
     }
     function receber(p, inicial) {
       if (!p || P.pedidos[p.id]) return atualizar(p);
       P.pedidos[p.id] = p; if (!P.ultimo || p.criado_em > P.ultimo) P.ultimo = p.criado_em;
       desenhar();
       if (!liberado(p)) return;
-      if (inicial) { if (!p.impresso_em && Date.now() - new Date(p.pago_em || p.criado_em) < 60 * 60 * 1000 && $("auto").checked) enfileirar(p); return }
+      if (inicial) { if (sozinho(p)) enfileirar(p); return }
       chegou(p);
     }
     /* mudança num pedido já listado: quando o Pix é confirmado, avisa e imprime */
     function atualizar(p) {
       if (!p) return; var v = P.pedidos[p.id]; if (!v) return receber(p);
-      var antes = liberado(v); Object.keys(p).forEach(function (k) { if (k !== "impresso_em" || p[k]) v[k] = p[k] });
+      var antes = liberado(v); Object.keys(p).forEach(function (k) { if (k !== "impresso_em" || p[k] || P.atual !== p.id) v[k] = p[k] }); // se a impressão falhou em outro painel, aqui também volta a "aguardando"
       desenhar();
       if (!antes && liberado(v)) chegou(v);
     }
@@ -666,31 +722,54 @@
     }
 
     /* ---- loja no site: automático, aberta, fechada ou pausada ---- */
-    function estadoLoja(l) { return l && l.modo === "pausada" && l.ate && new Date(l.ate) <= new Date() ? { modo: "auto" } : l }
+    function ateTxt(l) { return l.ate ? " até " + (new Date(l.ate) - Date.now() > 12 * 3600 * 1000 ? data(l.ate) : hora(l.ate)) + ". Depois volta sozinha ao horário automático." : ", sem prazo." }
+    function estadoLoja(l) { return l && l.modo !== "auto" && l.ate && new Date(l.ate) <= new Date() ? { modo: "auto" } : l }
     function desenharLoja() {
       var l = estadoLoja(P.loja); if (!l) return;
       var m = {
         auto: ["bg-sky-400", "Horário automático", "O site abre e fecha sozinho, no horário configurado."],
-        aberta: ["bg-emerald-500", "Aberta agora", "Aberta manualmente, mesmo fora do horário. Volte ao automático quando fechar."],
-        fechada: ["bg-rose-500", "Fechada agora", "Fechada manualmente: o site não aceita pedidos até você abrir ou voltar ao automático."],
-        pausada: ["bg-amber-400", "Pedidos pausados", l.ate ? "Volta sozinho ao horário automático às " + hora(l.ate) + "." : "Até você retomar."]
+        aberta: ["bg-emerald-500", "Aberta agora", "Aberta manualmente" + ateTxt(l) ],
+        fechada: ["bg-rose-500", "Fechada agora", "Fechada manualmente: o site não aceita pedidos" + ateTxt(l)],
+        pausada: ["bg-amber-400", "Pedidos pausados", l.ate ? "Volta sozinho ao horário automático às " + hora(l.ate) + "." : "Sem prazo: o site só volta quando você tocar em Horário automático ou Abrir agora."]
       }[l.modo];
       $("lojaSt").innerHTML = '<span class="h-3 w-3 rounded-full ' + m[0] + '"></span>' + m[1];
       $("lojaSub").textContent = m[2];
       [].forEach.call(document.querySelectorAll("#modos button"), function (b) { b.setAttribute("aria-pressed", b.dataset.modo === l.modo ? "true" : "false") });
     }
     function lerLoja() {
-      return P.sb.from("loja").select("modo,ate").eq("id", 1).maybeSingle().then(function (r) {
-        if (r.data) { P.loja = r.data; desenharLoja() } else if (r.error) $("lojaErro").textContent = "Não consegui ler o status da loja.";
+      return P.sb.from("loja").select("modo,ate,exigir_painel").eq("id", 1).maybeSingle().then(function (r) {
+        if (r.data) { P.loja = r.data; $("exigir").checked = r.data.exigir_painel !== false; desenharLoja() } else if (r.error) $("lojaErro").textContent = "Não consegui ler o status da loja.";
       });
     }
     function mudarLoja(modo) {
       $("lojaErro").textContent = "";
       var min = +$("pausaMin").value, ate = modo === "pausada" && min ? new Date(Date.now() + min * 60000).toISOString() : null;
-      P.sb.from("loja").update({ modo: modo, ate: ate }).eq("id", 1).select("modo,ate").then(function (r) {
+      P.sb.from("loja").update({ modo: modo, ate: ate }).eq("id", 1).select("modo,ate,exigir_painel").then(function (r) {
         if (r.error || !r.data || !r.data.length) { $("lojaErro").textContent = r.error ? "Não salvou: " + r.error.message : "Não salvou: este login não está na equipe da loja."; return }
         P.loja = r.data[0]; desenharLoja();
       });
+    }
+
+    /* avisa o banco, a cada minuto, que o painel está aberto: sem esse sinal por 10 min, o site pausa os pedidos */
+    function bater() { P.sb.from("loja").update({ painel_em: new Date().toISOString() }).eq("id", 1).then(function () { }) }
+    function mudarExigir() {
+      var c = $("exigir"), quer = c.checked; $("lojaErro").textContent = "";
+      P.sb.from("loja").update({ exigir_painel: quer }).eq("id", 1).select("id").then(function (r) { if (r.error || !r.data || !r.data.length) { c.checked = !quer; $("lojaErro").textContent = "Não salvou. Confira a internet e tente de novo." } });
+    }
+    /* cópia de segurança: o plano grátis do Supabase não guarda cópias */
+    function lerTudo(tab, ini, acc) {
+      return P.sb.from(tab).select("*").order("id").range(ini, ini + 499).then(function (r) { if (r.error) throw r.error; acc = acc.concat(r.data); return r.data.length === 500 ? lerTudo(tab, ini + 500, acc) : acc });
+    }
+    function copiaTxt() { var d = +pref("copia"); $("copiaSt").textContent = d ? "Última cópia neste computador: " + data(d) + "." : "Nenhuma cópia feita neste computador." }
+    function baixarCopia() {
+      var b = $("copia"); b.disabled = true; $("copiaSt").textContent = "Preparando…";
+      Promise.all([lerTudo("cardapio", 0, []), lerTudo("pedidos", 0, []), P.sb.from("loja").select("*")]).then(function (r) {
+        if (r[2].error) throw r[2].error;
+        var limpo = r[1].map(function (p) { var x = Object.assign({}, p); delete x.acesso; delete x.envio; delete x.rede; return x });
+        var a = document.createElement("a"), u = URL.createObjectURL(new Blob([JSON.stringify({ feita_em: new Date().toISOString(), cardapio: r[0], loja: r[2].data, pedidos: limpo }, null, 1)], { type: "application/json" }));
+        a.href = u; a.download = "fabi-burguer-" + new Date(Date.now() - 10800000).toISOString().slice(0, 10) + ".json"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u) }, 10000);
+        pref("copia", String(Date.now())); copiaTxt(); b.disabled = false;
+      }).catch(function () { $("copiaSt").textContent = "Não consegui baixar agora. Confira a internet e tente de novo."; b.disabled = false });
     }
 
     /* ---- cardápio ---- */
@@ -806,7 +885,10 @@
       return P.sb.from("pedidos").select("*").gte("criado_em", desde).order("id", { ascending: true }).limit(300).then(function (r) {
         if (r.error) { conexao("off"); return }
         r.data.forEach(function (p) { receber(p, true) });
-      });
+      }).then(function () {
+        /* pedidos dos últimos 4 dias que nunca foram impressos: não podem sumir da tela */
+        return P.sb.from("pedidos").select("*").gte("criado_em", new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString()).is("impresso_em", null).is("cancelado_em", null).is("conferido_em", null).eq("teste", false).or("pix_status.is.null,pix_status.eq.pago").order("id", { ascending: true }).limit(50);
+      }).then(function (r) { if (r && r.data) r.data.forEach(function (p) { receber(p, true) }) });
     }
     /* rede de segurança: busca pedidos novos a cada 20 s, caso o tempo real caia */
     function buscarNovos() {
@@ -828,7 +910,7 @@
           .subscribe(function (s) { conexao(s === "SUBSCRIBED" ? "on" : s === "CLOSED" ? "off" : "wait") });
         clearInterval(P.poll); P.poll = setInterval(buscarNovos, 20000);
       });
-      lerLoja(); clearInterval(P.pollLoja); P.pollLoja = setInterval(function () { lerLoja() }, 60000);
+      bater(); copiaTxt(); lerLoja(); clearInterval(P.pollLoja); P.pollLoja = setInterval(function () { bater(); lerLoja(); if (Object.keys(P.pedidos).filter(function (k) { return atrasado(P.pedidos[k]) }).length !== (P.atrasoDito || 0)) desenhar() }, 60000);
       if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () { });
     }
     function mostrarLogin() { $("app").classList.add("hidden"); $("sair").classList.add("hidden"); $("login").classList.remove("hidden"); conexao("off"); $("email").focus() }
@@ -876,11 +958,21 @@
     $("iOpMais").onclick = function () { if (!$("iOpTit").value) $("iOpTit").value = $("iCat").value === "Bebidas" ? "Qual sabor?" : ""; var li = linhaOpcao({ n: "", p: 0, e: false }); ajustarOpcoes(); li.querySelector("input").focus() };
     $("iOps").onclick = function (e) { var b = e.target.closest("[data-tirar]"); if (b) { b.closest("li").remove(); ajustarOpcoes(); $("iOpMais").focus() } };
     setInterval(function () { if (P.sb && !document.hidden && !$("vistaCardapio").classList.contains("hidden") && !$("app").classList.contains("hidden") && !$("itemDlg").open) lerCardapio() }, 60000);
+    $("exigir").onchange = mudarExigir; $("copia").onclick = baixarCopia;
     $("verNaoPagos").onclick = function () { P.verNaoPagos = !P.verNaoPagos; desenhar() };
     $("papel").onchange = function () { pref("papel", this.value) };
     $("lista").onclick = function (e) {
       var d = e.target.closest("button[data-det]");
       if (d) { var id = d.dataset.det; P.abertos[id] = d.getAttribute("aria-expanded") !== "true"; desenhar(); var n = $("lista").querySelector('button[data-det="' + id + '"]'); if (n) n.focus(); return }
+      var m = e.target.closest("button[data-visto],button[data-cancelar],button[data-reativar]");
+      if (m) {
+        var q = P.pedidos[m.dataset.visto || m.dataset.cancelar || m.dataset.reativar], agora = new Date().toISOString(); if (!q) return;
+        if (m.dataset.visto) return mudarPedido(q, { conferido_em: agora });
+        if (m.dataset.reativar) return mudarPedido(q, { cancelado_em: null });
+        if (P.confirma === q.id) return mudarPedido(q, { cancelado_em: agora });
+        P.confirma = q.id; P.abertos[q.id] = true; desenhar(); var nb = $("lista").querySelector('button[data-cancelar="' + q.id + '"]'); if (nb) nb.focus();
+        clearTimeout(P.confirmaT); P.confirmaT = setTimeout(function () { if (P.confirma === q.id) { P.confirma = 0; desenhar() } }, 6000); return;
+      }
       var b = e.target.closest("button[data-id]"); if (b && P.pedidos[b.dataset.id]) enfileirar(P.pedidos[b.dataset.id], true) };
     $("teste").onclick = function () {
       enfileirar({ id: 0, numero: 1234, teste: true, tipo: "entrega", criado_em: new Date().toISOString(), nome: "Teste de impressão", telefone: "(91) 90000-0000", endereco: "Rua de Teste, 100 – Bairro", referencia: "Portão azul", mapa: "https://www.google.com/maps?q=-1.389095,-48.425463", itens: [{ q: 2, n: "X Bacon", ad: ["1x Ovo"], obs: "sem cebola", t: 44 }, { q: 1, n: "Coca Cola 1L", ad: [], obs: "", t: 10 }], observacao: "Caprichar no molho", subtotal: 54, taxa: 3, total: 57, pagamento: "Dinheiro", troco_para: 100 });

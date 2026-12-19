@@ -43,10 +43,10 @@
       raioMaxKm: 5,                // distância máxima de entrega em km (pela rota). Use 0 para não limitar
       porKm: 3,                    // R$ cobrado por km de distância (proporcional)
       gratisAteKm: 0.6,            // abaixo de 600 m EM LINHA RETA a entrega é grátis
-      lojaLat: -1.3890947, lojaLng: -48.4254632, // coordenadas da loja (ex.: -1.4558, -48.5044) – necessárias para calcular a distância
+      lojaLat: -1.3890947, lojaLng: -48.4254632, // coordenadas da loja – necessárias para calcular a distância. Mudou taxa, raio ou coordenadas? Mude também ENTREGA em supabase/functions/pix/calculo.js
       bairros: [],                 // ex.: [["Marco",5],["Pedreira",7]] → o cliente escolhe o bairro e a taxa muda sozinha
       retirada: true,              // permitir retirada no balcão (sem taxa)
-      horarios: { 0: ["19:00", "00:00"], 1: ["19:00", "00:00"], 2: ["19:00", "00:00"], 4: ["19:00", "00:00"], 5: ["19:00", "00:00"], 6: ["19:00", "00:00"] }, // 0=domingo … 6=sábado (quarta-feira, 3, fechada)
+      horarios: { 0: ["19:00", "00:00"], 1: ["19:00", "00:00"], 2: ["19:00", "00:00"], 4: ["19:00", "00:00"], 5: ["19:00", "00:00"], 6: ["19:00", "00:00"] }, // 0=domingo … 6=sábado (quarta-feira, 3, fechada). Reserva: vale o horário guardado no banco (tabela loja)
       bloquearFechado: true,       // true = não deixa enviar pedido fora do horário
       pix: "91991013070",         // chave Pix (celular da loja)
       pixTipo: "celular",          // tipo da chave: "celular", "cpf", "cnpj", "email" ou "aleatoria"
@@ -77,17 +77,35 @@
     var TESTE = /[?&]aberto=1(&|$)/.test(location.search);
     /* status manual definido no painel da loja (aberta, fechada ou pausada). Guarda o último lido por 10 min, para não piscar ao abrir */
     var LOJA = (function () { try { var x = JSON.parse(localStorage.getItem("fb_loja")); return x && Date.now() - x.t < 600000 ? x.v : null } catch (e) { return null } })();
-    function lojaManual() {
-      if (!LOJA) return null;
-      if (LOJA.modo === "aberta") return { open: true, msg: "Aberto agora" };
-      if (LOJA.modo === "fechada") return { open: false, msg: "Fechado no momento" };
-      if (LOJA.modo === "pausada") {
-        var a = LOJA.ate ? new Date(LOJA.ate) : null;
-        if (!a || a > new Date()) return { open: false, pausa: true, msg: "Pedidos pausados" + (a ? " · voltamos às " + a.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Belem" }) : " no momento"), min: a ? Math.max(1, Math.ceil((a - Date.now()) / 60000)) : null };
+    if (LOJA && LOJA.horarios) CFG.horarios = LOJA.horarios;
+    /* próxima abertura pelo horário a partir de um instante (o próprio instante, se a loja já estiver aberta nele). Belém = UTC-3, sem horário de verão */
+    function proxAbertura(t) {
+      var H = CFG.horarios || {}, b = new Date(t - 10800000), m0 = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate()) + 10800000, mn = function (x) { var a = x.split(":"); return (+a[0] * 60 + +a[1]) * 60000 };
+      for (var i = -1; i <= 7; i++) {
+        var d = m0 + i * 86400000, h = H[(b.getUTCDay() + i + 7) % 7]; if (!h) continue;
+        var o = d + mn(h[0]), c = d + mn(h[1]); if (c <= o) c += 86400000;
+        if (t < c) return Math.max(t, o);
       }
       return null;
     }
-    function st() {
+    /* "hoje às 19:00", "amanhã às 19:00" ou "quinta às 19:00" */
+    function quandoTxt(t) {
+      var dia = function (x) { return Math.floor((x - 10800000) / 86400000) }, n = dia(t) - dia(Date.now());
+      return (n <= 0 ? "hoje" : n === 1 ? "amanhã" : ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][new Date(t - 10800000).getUTCDay()]) + " às " + new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Belem" });
+    }
+    function faltaMin(t) { return Math.max(1, Math.ceil((t - Date.now()) / 60000)) }
+    function lojaManual() {
+      if (!LOJA || LOJA.modo === "auto") return null;
+      var ate = LOJA.ate ? new Date(LOJA.ate).getTime() : null; if (ate && ate <= Date.now()) return null; // o prazo acabou: volta ao horário
+      if (LOJA.modo === "aberta") return { open: true, msg: "Aberto agora" };
+      var volta = ate ? proxAbertura(ate) : null;
+      if (LOJA.modo === "fechada") return volta ? { open: false, msg: "Fechado · abrimos " + quandoTxt(volta), min: faltaMin(volta) } : { open: false, msg: "Fechado no momento" };
+      if (LOJA.modo === "pausada") return { open: false, pausa: true, msg: "Pedidos pausados" + (volta ? " · voltamos " + quandoTxt(volta).replace("hoje ", "") : " no momento"), min: volta ? faltaMin(volta) : null };
+      return null;
+    }
+    /* sem o painel da loja aberto, ninguém imprimiria o pedido: o site espera ele voltar */
+    function st() { var x = stHora(); return x.open && !TESTE && LOJA && LOJA.painel === false ? { open: false, pausa: true, msg: "Pedidos pausados por alguns minutos" } : x }
+    function stHora() {
       if (TESTE) return { open: true, msg: "Aberto (modo teste)" };
       if (CFG.pausado) return { open: false, msg: "Pedidos pausados no momento" };
       var lm = lojaManual(); if (lm) return lm;
@@ -388,7 +406,7 @@
     var TB = 'shrink-0 min-h-[44px] rounded-full border px-3.5 py-2 text-sm font-medium transition-colors duration-150 active:scale-[.97] ', TON = 'border-red-600 bg-red-600 text-white', TOFF = 'border-white/10 bg-stone-900 text-stone-300 hover:text-white', spyT = 0, spyF = 0;
     function card(it, i) {
       var tg = CFG.maisPedidos.indexOf(it.k) > -1 ? "Mais pedido" : it.s ? "Especial" : "";
-      return '<div class="' + (off(it) ? 'opacity-80 ' : '') + 'group flex gap-3 rounded-2xl bg-stone-900 p-3 sm:gap-4 sm:p-3.5 transition-colors hover:bg-stone-800"><div class="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-xl bg-stone-950 text-4xl sm:h-32 sm:w-32">' + thumb(it) + '</div>'
+      return '<div class="' + (off(it) ? 'esg ' : '') + 'group flex gap-3 rounded-2xl bg-stone-900 p-3 sm:gap-4 sm:p-3.5 transition-colors hover:bg-stone-800"><div class="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-xl bg-stone-950 text-4xl sm:h-32 sm:w-32">' + thumb(it) + '</div>'
         + '<div class="flex min-w-0 flex-1 flex-col justify-between"><div>' + (tg ? '<span class="mb-1 flex items-center gap-1 text-xs font-extrabold text-red-400">' + ic(tg === "Especial" ? "star" : "flame", "h-3 w-3") + tg + '</span>' : '') + '<h3 class="font-display text-[17px] font-bold leading-snug">' + esc(it.n) + '</h3>' + (it.d ? '<p class="mt-1 ' + (it.b ? 'line-clamp-2 ' : '') + 'text-[13px] leading-snug text-stone-300">' + cd(it) + '</p>' : '') + '</div><div class="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">' + pr(it.p) + '<div id="a' + it.id + '" class="ml-auto shrink-0"></div></div></div></div>';
     }
     /* resumo do card: tira o que se repete em todos os lanches (pão, molho da casa e salada); a lista completa aparece no modal */
@@ -456,7 +474,7 @@
       if (!l.length || Q) { show(el, false); return }
       show(el, true);
       var cards = l.map(function (it, i) {
-        return '<li class="group flex w-[80%] max-w-xs shrink-0 flex-col overflow-hidden rounded-2xl bg-stone-900 md:w-auto md:max-w-none' + (off(it) ? ' opacity-80' : '') + '">'
+        return '<li class="group flex w-[80%] max-w-xs shrink-0 flex-col overflow-hidden rounded-2xl bg-stone-900 md:w-auto md:max-w-none' + (off(it) ? ' esg' : '') + '">'
           + '<div class="relative aspect-[4/3] overflow-hidden bg-black">' + thumb(it, i + 1)
           + '<span aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-stone-900 to-transparent"></span>'
           + '<span class="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 text-xs font-extrabold text-white">' + ic("flame", "h-3.5 w-3.5") + 'Mais pedido</span></div>'
@@ -707,7 +725,7 @@
       var po = "";["Pix", "Cartão de crédito", "Cartão de débito", "Dinheiro"].forEach(function (p) {
         po += '<label class="' + C.opt + '"><input type="radio" name="pay" value="' + p + '"' + (pay === p ? ' checked' : '') + ' onchange="setPay(this.value)">' + ic(PAYI[p][0], "h-5 w-5 " + PAYI[p][1]) + p + '</label>'
       });
-      h += sec("Forma de pagamento", '<div class="mt-3 grid grid-cols-2 gap-2">' + po + '</div>' + (CFG.pix ? '<div id="pixBox" class="' + (pay === "Pix" ? '' : 'hidden') + ' mt-3 rounded-xl bg-stone-800 p-3 ring-1 ring-white/10"><p class="flex items-start gap-2 text-sm text-stone-300">' + ic("pix", "mt-0.5 h-4 w-4 text-[#32BCAD]") + '<span>' + (pixMP() ? 'Ao continuar, geramos o Pix pelo <b class="text-white">Mercado Pago</b> com o valor certo. O pedido vai para a cozinha assim que o pagamento for confirmado.' : 'Ao enviar o pedido, mostramos o <b class="text-white">Pix copia e cola</b> e o QR code já com o valor certo.') + '</span></p></div>' : '') + '<div id="trocoBox" class="' + (pay === "Dinheiro" ? '' : 'hidden') + '"><div class="' + C.lab + '">Vai pagar com quanto?</div><div role="radiogroup" aria-label="Troco" class="mt-1 grid grid-cols-2 gap-2">'
+      h += sec('<span id="payT" tabindex="-1" class="scroll-mt-4 outline-none">Forma de pagamento</span>', '<div class="mt-3 grid grid-cols-2 gap-2">' + po + '</div>' + (CFG.pix ? '<div id="pixBox" class="' + (pay === "Pix" ? '' : 'hidden') + ' mt-3 rounded-xl bg-stone-800 p-3 ring-1 ring-white/10"><p class="flex items-start gap-2 text-sm text-stone-300">' + ic("pix", "mt-0.5 h-4 w-4 text-[#32BCAD]") + '<span>' + (pixMP() ? 'Ao continuar, geramos o Pix pelo <b class="text-white">Mercado Pago</b> com o valor certo. O pedido vai para a cozinha assim que o pagamento for confirmado.' : 'Ao enviar o pedido, mostramos o <b class="text-white">Pix copia e cola</b> e o QR code já com o valor certo.') + '</span></p></div>' : '') + '<div id="trocoBox" class="' + (pay === "Dinheiro" ? '' : 'hidden') + '"><div class="' + C.lab + '">Vai pagar com quanto?</div><div role="radiogroup" aria-label="Troco" class="mt-1 grid grid-cols-2 gap-2">'
         + trocoOps().map(function (o) { return '<label class="' + C.opt + '"><input type="radio" name="tr" value="' + o[0] + '"' + (trocoSel === o[0] ? ' checked' : '') + ' onchange="setTroco(this.value)">' + o[1] + '</label>' }).join("") + '</div>'
         + '<div id="trocoVal" class="' + (trocoSel === "outro" ? '' : 'hidden') + '">' + f("trocoPara", "Troco para quantos reais?", "text", 'inputmode="numeric" placeholder="Ex.: 50" oninput="mask(this,3)"') + '</div></div>');
       var t = function (a, b, c) { return '<div class="flex justify-between py-1 ' + (c || "text-stone-300") + '"><span>' + a + '</span><span>' + b + '</span></div>' };
@@ -790,7 +808,7 @@
       cart.forEach(function (l) { var ex = exList(l); h += '<div class="flex justify-between gap-3"><span class="min-w-0 [overflow-wrap:anywhere]">' + l.q + '× ' + esc(nomeL(l)) + (ex.length ? ' <small class="text-xs text-stone-400">(+ ' + ex.join(", ") + ')</small>' : '') + '</span><span class="num shrink-0">' + R(unit(l) * l.q) + '</span></div>' });
       var lin = function (a, b) { return '<p class="mt-2 border-t border-white/10 pt-2"><b class="text-white">' + a + ':</b> ' + b + '</p>' };
       h += tipo === "retirada" ? lin("Retirada", "no balcão da loja, sem taxa") : lin("Entrega", esc([v("rua"), v("num"), v("bai")].filter(Boolean).join(", ")) || "<span class=\"text-rose-400\">endereço não informado</span>");
-      h += lin("Contato", esc(v("nome") || "—") + (v("tel") ? " · " + esc(v("tel")) : "")) + lin("Pagamento", pay + (pay === "Dinheiro" && troco === "sim" && v("trocoPara") ? " · troco para " + R(+v("trocoPara").replace(/\D/g, "")) : ""));
+      h += lin("Contato", esc(v("nome") || "—") + (v("tel") ? " · " + esc(v("tel")) : "")) + lin("Pagamento", (pay || "<span class=\"text-rose-400\">escolha a forma de pagamento</span>") + (pay === "Dinheiro" && troco === "sim" && v("trocoPara") ? " · troco para " + R(+v("trocoPara").replace(/\D/g, "")) : ""));
       d.innerHTML = h + '</div>'
     }
     document.addEventListener("input", function (ev) { if (ev.target.id) clearFe(ev.target.id); updRes() });
@@ -812,9 +830,10 @@
         if (CFG.lojaLat != null && !loc && !locBusy) { locUI("Toque em Usar minha localização atual: para entrega ela é obrigatória, porque a taxa é calculada pela distância. Se preferir não compartilhar, escolha Retirar no balcão."); bad.push("locBtn") }
         else if (locBusy) { bad.push("locBtn") }
       }
+      if (!pay) bad.push("payT");
       if (pay === "Dinheiro" && troco === "sim") { tp = parseInt(v("trocoPara").replace(/\D/g, "") || "0", 10); if (!tp || tp < tot) { if (trocoSel !== "outro") { trocoSel = "outro"; [].forEach.call(document.querySelectorAll('input[name=tr]'), function (x) { x.checked = x.value === "outro" }); show($("trocoVal"), true) } F("trocoPara", "O valor do troco deve ser igual ou maior que " + R(tot) + ".") } }
       e.textContent = "";
-      if (bad.length) { if (bad.indexOf("nome") > -1 || bad.indexOf("tel") > -1) unfold("d"); if (bad.indexOf("rua") > -1 || bad.indexOf("num") > -1 || bad.indexOf("bai") > -1 || bad.indexOf("locBtn") > -1) unfold("e"); e.textContent = bad.length === 1 && bad[0] === "locBtn" ? (fora() ? "Endereço fora da área de entrega. Escolha Retirar no balcão." : "Para entrega, toque em Usar minha localização atual.") : "Confira os campos destacados."; var el0 = $(bad[0]); if (el0) { el0.scrollIntoView({ block: "center", behavior: SB() }); el0.focus() } return }
+      if (bad.length) { if (bad.indexOf("nome") > -1 || bad.indexOf("tel") > -1) unfold("d"); if (bad.indexOf("rua") > -1 || bad.indexOf("num") > -1 || bad.indexOf("bai") > -1 || bad.indexOf("locBtn") > -1) unfold("e"); e.textContent = bad.length === 1 && bad[0] === "payT" ? "Escolha a forma de pagamento." : bad.length === 1 && bad[0] === "locBtn" ? (fora() ? "Endereço fora da área de entrega. Escolha Retirar no balcão." : "Para entrega, toque em Usar minha localização atual.") : "Confira os campos destacados."; var el0 = $(bad[0]); if (el0) { el0.scrollIntoView({ block: "center", behavior: SB() }); el0.focus() } return }
       /* com o pedido pronto, confere no banco se algo esgotou ou mudou de preço enquanto a página estava aberta */
       if (sistema() && (pay !== "Pix" || pixMP()) && !sendOrder.ok) {
         if (sendOrder.vez) return; sendOrder.vez = true; e.textContent = "Conferindo o cardápio…";
@@ -843,7 +862,7 @@
       var m2 = "🛵 *ENTREGA – Pedido #" + id + "*\n\n👤 " + v("nome") + "\n📞 " + v("tel") + "\n📍 " + end + gps
         + "\n\n💳 " + pg + "\n💰 Valor a receber: " + (pay === "Dinheiro" || pay.indexOf("Cartão") === 0 ? R(tot) : "Pago via Pix – confirmar com a loja");
       var u1 = "https://wa.me/" + CFG.loja + "?text=" + encodeURIComponent(m1); lastOrder = { id: id, m2: m2, ent: ent, pay: pay, u1: u1, tot: tot, pend: fee() === null, pix: CFG.pix && pay === "Pix" && fee() !== null ? pixCode(tot, "FB" + id) : "" };
-      var sv = ST("cli") || {}; sv.nome = v("nome"); sv.tel = v("tel"); sv.tipo = tipo; if (ent) { sv.rua = v("rua"); sv.num = v("num"); sv.bai = v("bai"); sv.ref = v("ref"); sv.bairro = bairroSel } ST("cli", sv);
+      var sv = ST("cli") || {}; sv.nome = v("nome"); sv.tel = v("tel"); sv.tipo = tipo; if (ent) { sv.rua = v("rua"); sv.num = v("num"); sv.bai = v("bai"); sv.ref = v("ref"); sv.bairro = bairroSel } ST("cli", sv); draft = snap(); // se voltar da próxima tela, o formulário continua preenchido
       var dados = {
         numero: id, teste: TESTE, tipo: ent ? "entrega" : "retirada", nome: v("nome"), telefone: v("tel"),
         endereco: ent ? v("rua") + ", " + v("num") + " – " + v("bai") : null, referencia: ent && v("ref") ? v("ref") : null,
@@ -854,36 +873,31 @@
       };
       if (pixMP() && pay === "Pix") { lastOrder.dados = dados; pagarPix(); return }
       if (!sistema() || pay === "Pix") { window.open(u1, "_blank", "noopener"); doneScreen(); return }
-      dados.itens.forEach(function (i) { if (i.op) i.n += " (" + i.op + ")"; delete i.op });
-      lastOrder.envio = dados; enviarPedido();
+      dados.envio = novoEnvio(); lastOrder.envio = dados; enviarPedido();
     }
     /* com o banco configurado, o pedido vai direto para o painel da loja, que fala e imprime sozinho */
     function sistema() { var c = window.PEDIDOS; return !!(c && c.url && c.chave && window.fetch) }
+    /* código único do envio: se a internet cair na resposta, tentar de novo não cria outro pedido */
+    function novoEnvio() { var x = new Uint8Array(16); crypto.getRandomValues(x); x[6] = x[6] & 15 | 64; x[8] = x[8] & 63 | 128; var h = [].map.call(x, function (n) { return ("0" + n.toString(16)).slice(-2) }).join(""); return h.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5") }
     function registrarPedido(p) {
-      var c = window.PEDIDOS, h = { apikey: c.chave, "Content-Type": "application/json", Prefer: "return=minimal" };
-      if (/^eyJ/.test(c.chave)) h.Authorization = "Bearer " + c.chave;
-      return fetch(c.url.replace(/\/$/, "") + "/rest/v1/pedidos", { method: "POST", keepalive: true, headers: h, body: JSON.stringify(p) })
-        .then(function (r) {
-          if (r.ok) return;
-          return r.json().catch(function () { return {} }).then(function (j) {
-            throw new Error(/muitos pedidos/.test(j && j.message || "") ? "Recebemos muitos pedidos seguidos. Aguarde alguns minutos e tente de novo, ou envie pelo WhatsApp." : "A loja não conseguiu receber o pedido agora.");
-          });
-        }, function () { throw new Error("Sem conexão com a loja. Confira sua internet e tente de novo.") });
+      var manda = function () { return fnPix("/pedido", { method: "POST", body: JSON.stringify(p) }) };
+      return manda().catch(function (e) { if (!e.rede) throw e; return new Promise(function (r) { setTimeout(r, 2000) }).then(manda) });
     }
+    function trocarNumero(o, n) { if (!n || n === o.id) return; o.u1 = o.u1.replace("%23" + o.id, "%23" + n); o.m2 = o.m2.replace("#" + o.id, "#" + n); o.id = n }
     function enviarPedido() {
       var o = lastOrder; if (!o || o.enviando || o.enviado) return;
-      o.enviando = true; o.erro = ""; doneScreen();
-      registrarPedido(o.envio).then(function () {
-        o.enviando = false; o.enviado = true; cart = []; draft = {}; drawMenu(); bar(); doneScreen();
-      }, function (er) { o.enviando = false; o.erro = er.message || "A loja não conseguiu receber o pedido agora."; doneScreen() });
+      o.enviando = true; o.erro = ""; o.recusado = false; doneScreen();
+      registrarPedido(o.envio).then(function (d) {
+        trocarNumero(o, d.numero); o.enviando = false; o.enviado = true; cart = []; draft = {}; drawMenu(); bar(); doneScreen();
+      }, function (er) { o.enviando = false; o.recusado = !er.rede && er.status !== 429; o.erro = er.message; if (o.recusado) lerLoja(); doneScreen() });
     }
     function falarLoja() { return "https://wa.me/" + CFG.loja + "?text=" + encodeURIComponent("Olá! Fiz o pedido #" + lastOrder.id + " pelo site.") }
     /* lê no banco se a loja foi aberta, fechada ou pausada pelo painel. Sem banco ou com falha, vale só o horário */
     function lerLoja() {
       var c = window.PEDIDOS; if (!c || !c.url || !c.chave || !window.fetch) return Promise.resolve();
-      return fetch(c.url.replace(/\/$/, "") + "/rest/v1/loja?select=modo,ate,cardapio_em&id=eq.1", { headers: cabBanco(), cache: "no-store" })
+      return fetch(c.url.replace(/\/$/, "") + "/rest/v1/loja?select=modo,ate,cardapio_em,horarios,painel_ok&id=eq.1", { headers: cabBanco(), cache: "no-store" })
         .then(function (r) { return r.ok ? r.json() : null })
-        .then(function (d) { if (!d || !d[0]) return; LOJA = { modo: d[0].modo, ate: d[0].ate }; try { localStorage.setItem("fb_loja", JSON.stringify({ v: LOJA, t: Date.now() })) } catch (e) { } drawStatus(); if (d[0].cardapio_em && d[0].cardapio_em !== MENU_V) return lerMenu(d[0].cardapio_em) })
+        .then(function (d) { if (!d || !d[0]) return; LOJA = { modo: d[0].modo, ate: d[0].ate, horarios: d[0].horarios, painel: d[0].painel_ok }; if (LOJA.horarios && JSON.stringify(LOJA.horarios) !== JSON.stringify(CFG.horarios)) { CFG.horarios = LOJA.horarios; renderInfo() } try { localStorage.setItem("fb_loja", JSON.stringify({ v: LOJA, t: Date.now() })) } catch (e) { } drawStatus(); if (d[0].cardapio_em && d[0].cardapio_em !== MENU_V) return lerMenu(d[0].cardapio_em) })
         .catch(function () { });
     }
     /* ---- Pix pelo Mercado Pago: a função "pix" no Supabase recalcula o valor, gera a cobrança e confirma o pagamento ---- */
@@ -891,17 +905,20 @@
     function fnPix(rota, init) {
       var c = window.PEDIDOS || {}, h = { apikey: c.chave, "Content-Type": "application/json" };
       if (!c.url) return Promise.reject(new Error("Pix pelo site indisponível no momento."));
-      return fetch(c.url.replace(/\/$/, "") + "/functions/v1/pix" + rota, Object.assign({ headers: h, cache: "no-store" }, init || {}))
-        .then(function (r) { return r.json().catch(function () { return {} }).then(function (d) { if (!r.ok) throw new Error(d.erro || "Falha ao falar com o servidor."); return d }) });
+      var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort() }, 25000);
+      var falha = function (m, st, d) { var e = new Error(m); e.status = st; e.rede = !st || st === 500 || !(d && d.erro); return e }; // rede: sem resposta certa, vale repetir o mesmo envio
+      return fetch(c.url.replace(/\/$/, "") + "/functions/v1/pix" + rota, Object.assign({ headers: h, cache: "no-store" }, ctl ? { signal: ctl.signal } : {}, init || {}))
+        .then(function (r) { return r.json().catch(function () { return {} }).then(function (d) { if (!r.ok) throw falha(d.erro || "A loja não conseguiu receber o pedido agora.", r.status, d); return d }) }, function () { throw falha("Sem conexão com a loja. Confira sua internet e tente de novo.") })
+        .then(function (d) { clearTimeout(t); return d }, function (e) { clearTimeout(t); throw e });
     }
     function salvarPix() { if (lastOrder && lastOrder.mp) ST("pix", { t: Date.now(), o: lastOrder }); else ST("pix", null) }
     function pagarPix() {
-      var o = lastOrder; o.mp = null; o.pixErro = ""; o.gerando = true; doneScreen();
+      var o = lastOrder; o.mp = null; o.pixErro = ""; o.gerando = true; if (!o.dados.envio) o.dados.envio = novoEnvio(); doneScreen();
       fnPix("", { method: "POST", body: JSON.stringify(o.dados) }).then(function (d) {
-        o.gerando = false; o.mp = { id: d.id, acesso: d.acesso, qr: d.qr, qr64: d.qr64, expira: d.expira, status: "pendente" };
-        if (d.numero !== o.id) { o.u1 = o.u1.replace("%23" + o.id, "%23" + d.numero); o.m2 = o.m2.replace("#" + o.id, "#" + d.numero); o.id = d.numero }
-        o.tot = d.total; salvarPix(); if (lastOrder === o) { doneScreen(); vigiarPix() }
-      }).catch(function (e) { o.gerando = false; o.pixErro = e.message || "Não foi possível gerar o Pix agora."; if (lastOrder === o) doneScreen() });
+        o.gerando = false; o.dados.envio = null; o.mp = { id: d.id, acesso: d.acesso, qr: d.qr, qr64: d.qr64, expira: d.expira, status: d.status || "pendente" };
+        trocarNumero(o, d.numero); o.tot = d.total; if (lastOrder !== o) return;
+        if (o.mp.status === "pago") pixPago(); else { salvarPix(); vigiarPix() } doneScreen();
+      }).catch(function (e) { o.gerando = false; if (!e.rede) o.dados.envio = null; if (e.status === 409) lerLoja(); o.pixErro = e.message || "Não foi possível gerar o Pix agora."; if (lastOrder === o) doneScreen() });
     }
     /* prazo do Pix: contagem na tela e, ao zerar, aviso de tempo excedido (o servidor confirma em seguida) */
     function pixFalta(m) { return new Date(m.expira).getTime() - Date.now() }
@@ -911,19 +928,30 @@
       var el = $("pixTempo"); if (el) el.textContent = pixTempoTxt(m);
       if (pixFalta(m) <= 0 && !m.venceu) { m.venceu = true; if ($("pixmp")) doneScreen() }
     }, 1000);
+    function pixPago() { ST("pix", null); cart = []; bar(); drawMenu(); drawDest(); toast("Pagamento confirmado!") }
+    /* saiu da tela do Pix: cancela a cobrança antes, para ninguém pagar duas vezes. Se já tinha pago, mostra a confirmação */
+    function largarPix(depois) {
+      var o = lastOrder, m = o && o.mp; clearTimeout(vigiarPix.t); if (o && o.saindo) return;
+      if (!m || m.status !== "pendente") return depois();
+      o.saindo = true; doneScreen();
+      fnPix("/cancelar", { method: "POST", body: JSON.stringify({ id: m.id, acesso: m.acesso }) }).catch(function () { return {} }).then(function (d) {
+        o.saindo = false; if (lastOrder !== o) return; if (d.status === "pago") { m.status = "pago"; pixPago(); doneScreen(); return } depois();
+      });
+    }
+    function pagarNaEntrega() { largarPix(function () { ST("pix", null); lastOrder = null; pay = ""; cstep = 2; drawCart(); var p = $("payT"); if (p) { p.scrollIntoView({ block: "start" }); var i = document.querySelector("input[name=pay]"); if (i) i.focus({ preventScroll: true }) } }) }
     function vigiarPix() {
       clearTimeout(vigiarPix.t); var o = lastOrder;
       if (!o || !o.mp || o.mp.status !== "pendente") return;
       fnPix("/status?id=" + o.mp.id + "&acesso=" + o.mp.acesso).then(function (d) {
         if (lastOrder !== o || !d.status || d.status === o.mp.status) return;
         o.mp.status = d.status;
-        if (d.status === "pago") { ST("pix", null); cart = []; bar(); drawMenu(); drawDest(); toast("Pagamento confirmado!") } else salvarPix();
+        if (d.status === "pago") pixPago(); else salvarPix();
         if ($("pixmp")) doneScreen();
       }).catch(function () { }).then(function () { if (lastOrder === o && o.mp && o.mp.status === "pendente") vigiarPix.t = setTimeout(vigiarPix, document.hidden ? 15000 : 4000) });
     }
     function pixMPBox() {
       var o = lastOrder, m = o.mp;
-      if (o.gerando) return '<div id="pixmp" class="mt-6 text-center" role="status"><span class="mx-auto block h-10 w-10 animate-spin rounded-full border-4 border-white/20 border-t-[#32BCAD] motion-reduce:animate-none"></span><p class="mt-3 font-bold">Gerando o Pix…</p></div>';
+      if (o.gerando || o.saindo) return '<div id="pixmp" class="mt-6 text-center" role="status"><span class="mx-auto block h-10 w-10 animate-spin rounded-full border-4 border-white/20 border-t-[#32BCAD] motion-reduce:animate-none"></span><p class="mt-3 font-bold">' + (o.saindo ? 'Cancelando o Pix…' : 'Gerando o Pix…') + '</p></div>';
       if (o.pixErro) return '<div id="pixmp" role="alert" class="mt-5 rounded-2xl bg-rose-500/10 p-4 text-left ring-1 ring-rose-500/40"><p class="font-extrabold text-rose-300">' + esc(o.pixErro) + '</p><button type="button" class="' + C.send + '" onclick="pagarPix()">Tentar de novo</button></div>';
       if (!m) return "";
       if (m.status === "pago") return '<div id="pixmp" role="status" class="mt-5 rounded-2xl bg-green-500/10 p-5 ring-2 ring-green-500"><span class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-green-500 text-black">' + ic("ok", "h-8 w-8") + '</span><p class="mt-3 font-display text-2xl font-extrabold">Pagamento confirmado</p><p class="mt-1 text-stone-300">O pedido #' + o.id + ' já foi para a cozinha.</p></div>';
@@ -942,12 +970,12 @@
     }
     function doneScreen() {
       if (lastOrder && lastOrder.dados) {
-        var m = lastOrder.mp, pago = m && m.status === "pago";
+        var o0 = lastOrder, m = o0.mp, pago = m && m.status === "pago";
         $("panel").innerHTML = hd(pago ? "Pedido pago" : "Pagamento do pedido", "closeCart()") + '<div class="' + C.pb + ' text-center"><h3 class="mt-6 font-display text-2xl font-extrabold">Pedido #' + lastOrder.id + '</h3>'
           + pixMPBox()
           + (pago ? '<button class="mt-5 w-full rounded-xl bg-red-600 py-4 text-lg font-extrabold text-white transition hover:brightness-110 active:scale-[.97]" onclick="newOrder()">Fazer novo pedido</button>'
             + '<a class="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-stone-800 py-3 font-extrabold" href="' + falarLoja() + '" target="_blank" rel="noopener">' + ic("wa", "h-5 w-5 text-green-400") + 'Falar com a loja</a>'
-            : '<button class="mt-5 w-full rounded-xl bg-stone-800 py-3 font-extrabold" onclick="refazer()">Voltar e alterar este pedido</button>') + '</div>';
+            : (CFG.pixOnline && !o0.gerando && !o0.saindo ? '<button class="mt-5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-stone-800 py-3 font-extrabold" onclick="pagarNaEntrega()">' + ic("card") + 'Pagar ' + (o0.ent ? 'na entrega' : 'na retirada') + ': cartão ou dinheiro</button><button class="mt-3 w-full rounded-xl bg-stone-800 py-3 font-extrabold" onclick="refazer()">Voltar e alterar este pedido</button>' : '')) + '</div>';
         return;
       }
       if (lastOrder && lastOrder.envio) {
@@ -962,9 +990,9 @@
             + (CFG.entregador && o.ent ? '<button class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-stone-800 py-3 font-extrabold" onclick="sendCourier()">' + ic("bike") + 'Enviar localização ao entregador</button>' : '')
             + '<a class="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-stone-800 py-3 font-extrabold" href="' + falarLoja() + '" target="_blank" rel="noopener">' + ic("wa", "h-5 w-5 text-green-400") + 'Falar com a loja</a>'
           : '<div role="alert" class="mt-6 rounded-2xl bg-rose-950/60 p-5 ring-2 ring-rose-500"><p class="font-display text-xl font-extrabold">O pedido não foi enviado</p><p class="mt-1 text-stone-200">' + esc(o.erro) + '</p></div>'
-            + '<button class="mt-5 w-full rounded-xl bg-red-600 py-4 text-lg font-extrabold text-white transition hover:brightness-110 active:scale-[.97]" onclick="enviarPedido()">Tentar de novo</button>'
+            + (o.recusado ? '<button class="mt-5 w-full rounded-xl bg-red-600 py-4 text-lg font-extrabold text-white transition hover:brightness-110 active:scale-[.97]" onclick="refazer()">Voltar e conferir o pedido</button>' : '<button class="mt-5 w-full rounded-xl bg-red-600 py-4 text-lg font-extrabold text-white transition hover:brightness-110 active:scale-[.97]" onclick="enviarPedido()">Tentar de novo</button>'
             + '<p class="mt-4 text-sm text-stone-400">Se continuar sem enviar, mande o pedido pelo WhatsApp:</p><a class="' + C.send + ' !mt-2" href="' + o.u1 + '" target="_blank" rel="noopener">' + ic("wa", "h-6 w-6") + 'Enviar pelo WhatsApp</a>'
-            + '<button class="mt-3 w-full rounded-xl bg-stone-800 py-3 font-extrabold" onclick="refazer()">Voltar e alterar este pedido</button>';
+            + '<button class="mt-3 w-full rounded-xl bg-stone-800 py-3 font-extrabold" onclick="refazer()">Voltar e alterar este pedido</button>');
         $("panel").innerHTML = hd(o.enviado ? "Pedido enviado" : o.enviando ? "Enviando pedido" : "Pedido não enviado", "closeCart()") + '<div class="' + C.pb + ' text-center"><h3 class="mt-6 font-display text-2xl font-extrabold">Pedido #' + o.id + '</h3>' + corpo + '</div>';
         return;
       }
@@ -977,7 +1005,7 @@
       pixQR();
     }
     function sendCourier() { window.open("https://wa.me/" + CFG.entregador + "?text=" + encodeURIComponent(lastOrder.m2), "_blank", "noopener") }
-    function refazer() { clearTimeout(vigiarPix.t); ST("pix", null); lastOrder = null; drawCart(); focus1("panel") }
+    function refazer() { largarPix(function () { ST("pix", null); lastOrder = null; drawCart(); focus1("panel") }) }
     function newOrder() { clearTimeout(vigiarPix.t); ST("pix", null); draft = {}; lastOrder = null; cart = []; loc = null; rota = null; drawMenu(); drawDest(); bar(); closeCart() }
     (function () {
       try { localStorage.removeItem("fb_cart"); localStorage.removeItem("fb_cart2") } catch (e) { } // formato antigo, sem o nome do item

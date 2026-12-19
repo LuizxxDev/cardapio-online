@@ -360,3 +360,97 @@ select * from (values
   (370, 'Bebidas', 'Suco de Frutas', '', 6)
 ) as v (ordem, categoria, nome, descricao, preco)
 where not exists (select 1 from public.cardapio);
+
+-- 12. Pedidos conferidos no servidor e loja que se ajusta sozinha (19/12/2026) --
+-- Todo pedido passa pela função "pix", que confere preço, taxa, desconto e se a loja está aberta. O site não grava mais direto no banco.
+alter table public.pedidos add column if not exists envio        uuid;        -- código do envio: tentar de novo não duplica o pedido
+alter table public.pedidos add column if not exists rede         text;        -- código embaralhado da conexão, muda todo dia: só serve para conter pedidos falsos
+alter table public.pedidos add column if not exists cancelado_em timestamptz; -- cancelado pela loja, ou Pix devolvido: sai do total vendido
+alter table public.pedidos add column if not exists conferido_em timestamptz; -- pedido atrasado que a loja resolveu sem imprimir
+create unique index if not exists pedidos_envio_idx on public.pedidos (envio);
+
+revoke insert on public.pedidos from anon;
+do $$
+declare c text;
+begin
+  for c in select column_name from information_schema.columns where table_schema = 'public' and table_name = 'pedidos' loop
+    execute format('revoke insert (%I) on public.pedidos from anon', c);
+  end loop;
+end;
+$$;
+drop policy if exists "site cria pedido" on public.pedidos;
+grant update (cancelado_em, conferido_em) on public.pedidos to authenticated;
+
+-- freio: 10 pedidos por conexão, 4 por telefone e 120 no total, a cada 10 minutos. Pedidos de teste contam à parte.
+create or replace function public.limitar_pedidos()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare desde timestamptz := now() - interval '10 minutes';
+begin
+  if new.rede is not null and (select count(*) from public.pedidos where rede = new.rede and criado_em > desde) >= 10 then
+    raise exception 'muitos pedidos da mesma conexão' using errcode = 'P0001';
+  end if;
+  if (select count(*) from public.pedidos where telefone = new.telefone and criado_em > desde) >= 4 then
+    raise exception 'muitos pedidos do mesmo telefone' using errcode = 'P0001';
+  end if;
+  if (select count(*) from public.pedidos where teste = new.teste and criado_em > desde) >= 120 then
+    raise exception 'muitos pedidos em pouco tempo' using errcode = 'P0001';
+  end if;
+  new.criado_em := now();
+  new.impresso_em := null;
+  return new;
+end;
+$$;
+revoke all on function public.limitar_pedidos() from public, anon, authenticated;
+
+-- horário de funcionamento: o site e a função leem daqui. 0 = domingo … 6 = sábado; dia sem horário = fechado
+alter table public.loja add column if not exists horarios jsonb not null default
+  '{"0":["19:00","00:00"],"1":["19:00","00:00"],"2":["19:00","00:00"],"4":["19:00","00:00"],"5":["19:00","00:00"],"6":["19:00","00:00"]}';
+-- sinal do painel: se ele ficar 10 minutos fechado, o site para de aceitar pedidos, porque ninguém os imprimiria
+alter table public.loja add column if not exists painel_em     timestamptz;
+alter table public.loja add column if not exists exigir_painel boolean not null default true;
+grant select on public.loja to anon, authenticated, service_role;
+grant update (painel_em, exigir_painel) on public.loja to authenticated;
+
+create or replace function public.painel_ok(l public.loja)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select not l.exigir_painel or l.painel_em is null or l.painel_em > now() - interval '10 minutes';
+$$;
+revoke all on function public.painel_ok(public.loja) from public;
+grant execute on function public.painel_ok(public.loja) to anon, authenticated, service_role;
+
+-- "Abrir agora" e "Fechar agora" têm prazo e voltam sozinhos ao horário automático:
+-- fechada vale até as 6h da manhã seguinte; aberta, até meia-noite (ou por 3 horas, se faltar menos de 1 hora ou já for madrugada)
+create or replace function public.ajustar_loja()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  belem timestamp := now() at time zone 'America/Belem';
+  dia   timestamp := date_trunc('day', belem);
+begin
+  if new.painel_em is distinct from old.painel_em then new.painel_em := now(); end if;
+  if new.modo is not distinct from old.modo and new.ate is not distinct from old.ate then return new; end if;
+  if new.modo = 'auto' then
+    new.ate := null;
+  elsif new.modo = 'fechada' then
+    new.ate := (case when belem < dia + interval '6 hours' then dia else dia + interval '1 day' end + interval '6 hours') at time zone 'America/Belem';
+  elsif new.modo = 'aberta' then
+    new.ate := case when belem < dia + interval '6 hours' or belem > dia + interval '23 hours' then now() + interval '3 hours'
+                    else (dia + interval '1 day') at time zone 'America/Belem' end;
+  elsif new.ate is not null and new.ate > now() + interval '12 hours' then
+    raise exception 'pausa de no máximo 12 horas' using errcode = 'P0001';
+  end if;
+  new.atualizado_em := now();
+  return new;
+end;
+$$;
+revoke all on function public.ajustar_loja() from public, anon, authenticated;
