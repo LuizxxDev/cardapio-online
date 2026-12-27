@@ -2,7 +2,8 @@
 
 const BUR = ["Tradicionais", "Especiais", "Frango & Cia"]; // categorias que aceitam adicionais (igual ao site)
 // promoção: itens a partir de PROMO_MIN reais ganham PROMO_PCT% de desconto (a entrega não entra). Igual a CFG.promoMin/promoPct no index.html
-export const PROMO_MIN = 50, PROMO_PCT = 10;
+// PROMO_PCT = 0 desliga (a promoção de Natal, de 10%, acabou)
+export const PROMO_MIN = 50, PROMO_PCT = 0;
 export const TAXA_MAX = 30; // teto da taxa de entrega aceita (5 km × R$ 3 = R$ 15, com folga)
 
 // entrega: igual a lojaLat, lojaLng, porKm, gratisAteKm, raioMaxKm e arredondar no CFG do index.html

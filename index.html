@@ -56,20 +56,22 @@
       indisponiveis: [],           // itens esgotados: aparecem como "Esgotado" e não podem ser pedidos. Ex.: ["X Dog","Suco de Frutas"]
       pixOnline: true,             // true = Pix cobrado pelo Mercado Pago (função "pix" no Supabase); o pedido só vai para a cozinha depois de pago
       promoMin: 50,                // promoção: pedidos com itens a partir deste valor (R$) ganham desconto…
-      promoPct: 10,                // …desta porcentagem sobre os itens (a entrega não entra). Use 0 para desligar. Mude também em supabase/functions/pix/calculo.js
-      natal: "auto",               // tema de Natal (luzes, neve e gorro): "auto" liga sozinho de 1º de dezembro a 6 de janeiro; true = sempre; false = desligado
+      promoPct: 0,                 // …desta porcentagem sobre os itens (a entrega não entra). 0 = desligada (a promoção de Natal, de 10%, acabou). Mude também em supabase/functions/pix/calculo.js
+      anoNovo: "auto",             // tema de Ano Novo (fogos, brilho dourado e "Feliz 2027"): "auto" liga sozinho de 26 de dezembro a 6 de janeiro; true = sempre; false = desligado
       pausado: false,              // true = pausa os pedidos agora (ex.: cozinha lotada), mesmo dentro do horário
       link: "https://fabi-burguer.vercel.app/" // endereço final do cardápio (usado no QR code)
     };
 
-    /* tema de Natal: para testar, abra com ?natal=1 (ligado) ou ?natal=0 (desligado) */
-    function natalOn() {
-      var q = /[?&]natal=([01])(&|$)/.exec(location.search); if (q) return q[1] === "1";
-      if (CFG.natal !== "auto") return !!CFG.natal;
-      var p = {}; new Intl.DateTimeFormat("en-US", { timeZone: "America/Belem", month: "numeric", day: "numeric" }).formatToParts(new Date()).forEach(function (x) { p[x.type] = +x.value });
-      return p.month === 12 || (p.month === 1 && p.day <= 6);
+    /* tema de Ano Novo: para testar, abra com ?anonovo=1 (ligado) ou ?anonovo=0 (desligado) */
+    var HOJE = (function () { var p = {}; new Intl.DateTimeFormat("en-US", { timeZone: "America/Belem", year: "numeric", month: "numeric", day: "numeric" }).formatToParts(new Date()).forEach(function (x) { p[x.type] = +x.value }); return p })();
+    function anoNovoOn() {
+      var q = /[?&]anonovo=([01])(&|$)/.exec(location.search); if (q) return q[1] === "1";
+      if (CFG.anoNovo !== "auto") return !!CFG.anoNovo;
+      return (HOJE.month === 12 && HOJE.day >= 26) || (HOJE.month === 1 && HOJE.day <= 6);
     }
-    if (natalOn()) document.documentElement.classList.add("natal");
+    /* em dezembro deseja o ano que vem; em janeiro, o ano que começou */
+    function anoNovoTxt() { return HOJE.year + (HOJE.month === 12 ? 1 : 0) }
+    if (anoNovoOn()) document.documentElement.classList.add("anonovo");
 
     function nowBelem() { var p = {}; new Intl.DateTimeFormat("en-US", { timeZone: "America/Belem", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value }); return { d: { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[p.weekday], m: (+p.hour % 24) * 60 + +p.minute } }
     /* MODO TESTE: abra o site com ?aberto=1 no final do endereço para simular a loja aberta.
@@ -142,18 +144,18 @@
   <a href="#cardapio" class="sr-only z-[70] rounded-xl bg-white px-4 py-3 font-extrabold text-black focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Pular para o cardápio</a>
   <header class="sticky top-0 z-40 border-b border-white/10 bg-stone-950 pt-[env(safe-area-inset-top,0px)]">
     <div class="mx-auto flex h-[var(--hh)] max-w-6xl items-center justify-between gap-3 px-4">
-      <a href="#" class="flex min-w-0 items-center gap-3"><span class="relative shrink-0"><img src="fotos/logo-88.webp" width="44" height="44" alt="" class="h-11 w-11 rounded-full"><svg class="gorro" aria-hidden="true" viewBox="0 0 48 40"><path d="M6 31Q13 8 31 7q11 0 12 12q-5-6-10-2q-3 4 1 14Z" fill="#c12612"/><path d="M31 7q11 0 12 12q-5-6-10-2q-2-6-2-10Z" fill="#a11f0e"/><rect x="2" y="27" width="36" height="9" rx="4.5" fill="#f5f5f4"/><circle cx="43" cy="21" r="4.6" fill="#f5f5f4"/></svg></span>
+      <a href="#" class="flex min-w-0 items-center gap-3"><span class="relative shrink-0"><img src="fotos/logo-88.webp" width="44" height="44" alt="" class="h-11 w-11 rounded-full"><svg class="brilho" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 1.5c.5 5.6 4.9 10 10.5 10.5-5.6.5-10 4.9-10.5 10.5C11.5 16.9 7.1 12.5 1.5 12 7.1 11.5 11.5 7.1 12 1.5Z" fill="#fcd34d"/></svg></span>
         <span class="min-w-0"><span class="block truncate font-display text-xl font-extrabold tracking-tight">Fabi Burguer</span><span id="status" role="status" class="hidden"></span></span></a>
       <nav class="hidden items-center gap-6 text-sm font-medium text-stone-300 md:flex"><a class="inline-flex min-h-[44px] items-center hover:text-white" href="#cardapio">Cardápio</a><a class="inline-flex min-h-[44px] items-center hover:text-white" href="#info">Funcionamento</a><button type="button" class="inline-flex min-h-[44px] items-center gap-2 hover:text-white" onclick="openShare()"><span data-ic="qr"></span>Compartilhar</button></nav>
       <button type="button" onclick="openCart()" class="relative hidden min-h-[44px] items-center gap-2.5 rounded-xl bg-red-600 md:inline-flex px-4 text-sm font-extrabold text-white transition hover:brightness-110 active:scale-[.97]"><span data-ic="bag"></span><span class="sr-only">Abrir carrinho, total </span><span id="hbadge" class="absolute -right-1.5 -top-1.5 grid hidden h-5 w-5 place-items-center rounded-full bg-white text-xs font-black text-red-600">0</span><span id="htot" class="num">R$ 0,00</span></button>
-    </div><div class="luzes" aria-hidden="true"><i></i><i></i><i></i><i></i></div></header>
+    </div><div class="fio" aria-hidden="true"></div></header>
   <main>
   <div id="closed" class="hidden border-b border-rose-500/25 bg-rose-500/10"><div class="mx-auto flex max-w-6xl items-start gap-3 px-4 py-3 text-sm text-rose-100"><span data-ic="clock" class="mt-0.5 text-rose-400"></span><p id="closedT"></p></div></div>
   <script>iniFechado()</script>
   <section class="relative overflow-hidden border-b border-white/10 bg-stone-950 py-6 sm:py-16 lg:py-20">
     <picture><source media="(max-width: 767px)" srcset="fotos/hero-bg-800.webp" width="800" height="300"><img src="fotos/hero-bg.webp" width="1600" height="600" alt="" fetchpriority="high" class="pointer-events-none absolute inset-y-0 right-0 h-full w-full hero-foto select-none object-cover object-right lg:w-[78%]"></picture>
     <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-stone-950/30 lg:bg-transparent"></div>
-    <div id="neve" class="neve" aria-hidden="true"></div>
+    <div id="fogos" class="fogos" aria-hidden="true"></div>
     <div class="relative mx-auto grid max-w-6xl items-center gap-8 px-4 lg:grid-cols-2">
       <div class="space-y-3 text-center sm:space-y-5 lg:text-left">
         <p id="promoTag" class="hidden"><span data-ic="tag" class="h-4"></span><span id="promoTxt"></span></p>
@@ -161,7 +163,7 @@
         <p class="mx-auto max-w-xl text-sm text-stone-200 sm:text-lg lg:mx-0">Hamburgueria artesanal em Belém. Escolha seu lanche, personalize do seu jeito e envie o pedido direto para a loja.</p>
         <div class="flex flex-wrap items-center justify-center gap-2 pt-1 sm:gap-3 lg:justify-start"><a href="#cardapio" onclick="goMenu(event)" class="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-red-600 px-3 text-sm font-extrabold text-white transition hover:brightness-110 active:scale-[.97] sm:flex-none sm:px-8 sm:text-base"><span>Ver cardápio<span class="hidden sm:inline"> completo</span></span><span data-ic="down"></span></a>
           <a href="#info" class="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-white/10 bg-stone-900 px-3 text-sm font-medium transition hover:bg-stone-800 active:scale-[.97] sm:flex-none sm:px-6 sm:text-base"><span data-ic="clock" class="text-red-400"></span><span>Horários<span class="hidden sm:inline"> e taxas</span></span></a></div>
-        <p class="natal-msg items-center justify-center gap-2 text-sm font-bold text-amber-200 lg:justify-start"><span data-ic="gift" class="text-emerald-400"></span>Feliz Natal e boas festas da Fabi Burguer!</p></div>
+        <p class="anonovo-msg items-center justify-center gap-2 text-sm font-bold text-amber-200 lg:justify-start"><span data-ic="sparkles" class="text-amber-300"></span><span>Feliz <span id="anoTxt" class="num">2027</span>! Boas entradas da Fabi Burguer.</span></p></div>
     </div></section>
   <div class="bg-stone-900 py-4"><div class="mx-auto grid max-w-6xl gap-x-6 gap-y-2.5 px-4 text-sm sm:grid-cols-3">
     <p class="flex items-start gap-2.5"><span data-ic="bike" class="mt-px text-red-400"></span><span><b class="font-bold text-white">Entrega:</b> <span id="stEntrega"></span><script>document.getElementById("stEntrega").textContent = entregaTxt()</script></span></p>
@@ -321,7 +323,7 @@
       utensils: '<path d="m16 2-2.3 2.3a3 3 0 0 0 0 4.2l1.8 1.8a3 3 0 0 0 4.2 0L22 8"/><path d="M15 15 3.3 3.3a4.2 4.2 0 0 0 0 6l7.3 7.3c.7.7 2 .7 2.8 0L15 15Zm0 0 7 7"/><path d="m2.1 21.8 6.4-6.3"/><path d="m19 5-7 7"/>',
       a11y: '<circle cx="16" cy="4" r="1"/><path d="m18 19 1-7-6 1"/><path d="m5 8 3-3 5.5 3-2.36 3.5"/><path d="M4.24 14.5a5 5 0 0 0 6.88 6"/><path d="M13.76 17.5a5 5 0 0 0-6.88-6"/>',
       tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
-      gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+      sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
       receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>'
     };
     function ic(n, c) { return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="' + (c || "h-5 w-5") + ' shrink-0">' + (IC[n] || "") + '</svg>' }
@@ -1020,12 +1022,19 @@
       var cl = ST("cli"); if (cl) { if (cl.tipo === "retirada" && CFG.retirada) tipo = "retirada"; if (cl.bairro && CFG.bairros.some(function (b) { return b[0] === cl.bairro })) bairroSel = cl.bairro }
     })();
     if (promoOn()) { $("promoTxt").textContent = promoTxt(); $("promoTag").className = "inline-flex items-center gap-2 rounded-full bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-stone-950 sm:text-sm" }
+    /* tema de Ano Novo: ano da frase e fogos no banner (poucos, pequenos, e parados fora da tela ou com "reduzir movimento") */
     (function () {
-      var n = $("neve"); if (!n || !document.documentElement.classList.contains("natal") || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
-      var r = Math.random, k = innerWidth < 768 ? 22 : 40, h = "";
-      for (var i = 0; i < k; i++) { var d = 7 + r() * 9; h += '<i style="--l:' + (r() * 100).toFixed(1) + '%;--s:' + (2 + r() * 3.5).toFixed(1) + 'px;--o:' + (.35 + r() * .55).toFixed(2) + ';--x:' + Math.round(r() * 60 - 30) + 'px;--d:' + d.toFixed(1) + 's;--a:-' + (r() * d).toFixed(1) + 's"></i>' }
+      if (!document.documentElement.classList.contains("anonovo")) return;
+      $("anoTxt").textContent = anoNovoTxt();
+      var n = $("fogos"); if (!n || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+      var r = Math.random, cor = ["#fcd34d", "#fde68a", "#fafaf9", "#e5604d"], k = innerWidth < 768 ? 4 : 6, h = "";
+      for (var i = 0; i < k; i++) {
+        var d = 3.6 + r() * 2.4, x = (i + .15 + r() * .7) / k * 100, f = "";
+        for (var j = 0; j < 12; j++) f += '<i style="--r:' + j * 30 + 'deg"></i>';
+        h += '<b style="--x:' + x.toFixed(1) + '%;--y:' + (8 + r() * 50).toFixed(1) + '%;--R:' + Math.round(26 + r() * 30) + 'px;--c:' + cor[i % cor.length] + ';--d:' + d.toFixed(1) + 's;--a:-' + (r() * d).toFixed(1) + 's">' + f + '</b>';
+      }
       n.innerHTML = h;
-      var alt = function () { n.style.setProperty("--h", n.offsetHeight + 24 + "px") }; alt(); window.addEventListener("resize", alt, { passive: true });
+      if (window.IntersectionObserver) new IntersectionObserver(function (e) { n.classList.toggle("pausa", !e[0].isIntersecting) }).observe(n);
     })();
     document.querySelectorAll('[data-ic]').forEach(function (e) { e.innerHTML = ic(e.getAttribute('data-ic'), e.className.indexOf('h-4') > -1 ? 'h-4 w-4' : 'h-5 w-5') });
     function falhou(e) {

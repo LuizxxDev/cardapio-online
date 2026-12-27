@@ -134,13 +134,15 @@ O bloco `menu-dados` do `index.html` virou reserva: só aparece se o site não c
 
 ### Promoção
 
-Pedidos com itens a partir de R$ 50 ganham 10% de desconto nos itens. A taxa de entrega não entra na conta nem no desconto. O site mostra a promoção no topo e, no carrinho, quanto falta para ganhar. O pedido no painel e na impressão traz a linha **Desconto (promoção)**, e o total já vem com o desconto.
+**Desligada desde 26 de dezembro de 2026** (`promoPct: 0` e `PROMO_PCT = 0`). Foi a promoção de Natal: 10% de desconto nos itens a partir de R$ 50.
+
+Ligada, pedidos com itens a partir do valor mínimo ganham a porcentagem de desconto nos itens. A taxa de entrega não entra na conta nem no desconto. O site mostra a promoção no topo e, no carrinho, quanto falta para ganhar. O pedido no painel e na impressão traz a linha **Desconto (promoção)**, e o total já vem com o desconto. Ao ligar de novo, inclua a regra em `termos.html`.
 
 Para mudar o valor mínimo ou a porcentagem, altere `promoMin` e `promoPct` no `CFG` do `index.html` **e** `PROMO_MIN` e `PROMO_PCT` em `supabase/functions/pix/calculo.js`, depois publique a função `pix` de novo. Os dois precisam ficar iguais: se ficarem diferentes, o Pix pelo site recusa o pedido. Para desligar, use `0` na porcentagem nos dois lugares.
 
-### Tema de Natal
+### Tema de Ano Novo
 
-O cardápio ganha pisca-pisca no topo, neve no banner, gorro no logo e a frase "Feliz Natal e boas festas". Com `natal: "auto"` no `CFG` do `index.html`, o tema liga sozinho de 1º de dezembro a 6 de janeiro (horário de Belém) e some depois, sem precisar mexer. Use `true` para deixar sempre ligado ou `false` para desligar. Para ver como fica fora da época, abra o site com `?natal=1` no fim do endereço; `?natal=0` mostra sem o tema. Quem pede "reduzir movimento" no celular vê as luzes paradas e sem neve.
+O cardápio ganha um fio dourado sob o cabeçalho, um brilho dourado no logo, fogos pequenos no banner e a frase "Feliz 2027! Boas entradas da Fabi Burguer." O ano da frase muda sozinho: em dezembro mostra o ano que vem; em janeiro, o ano que começou. Com `anoNovo: "auto"` no `CFG` do `index.html`, o tema liga sozinho de 26 de dezembro a 6 de janeiro (horário de Belém) e some depois, sem precisar mexer. Use `true` para deixar sempre ligado ou `false` para desligar. Para ver como fica fora da época, abra o site com `?anonovo=1` no fim do endereço; `?anonovo=0` mostra sem o tema. Os fogos param quando o banner sai da tela, e quem pede "reduzir movimento" no celular vê o tema sem fogos.
 
 ### Voz
 
