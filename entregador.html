@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Entregas – Fabi Burguer</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0c0a09">
+  <link rel="icon" type="image/png" href="/fotos/logo-192.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/pedidos-config.js"></script>
+  <script src="/vendor/supabase.min.js"></script>
+  <style>
+    :focus-visible { outline: 2px solid #e5604d; outline-offset: 2px }
+    details > summary { list-style: none }
+    details > summary::-webkit-details-marker { display: none }
+    details[open] > summary .gira { transform: rotate(180deg) }
+    @keyframes sobe { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+    .sobe { animation: sobe .22s cubic-bezier(.23,1,.32,1) }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important } }
+  </style>
+</head>
+
+<body class="min-h-[100svh] bg-stone-950 font-body text-stone-200">
+  <header class="sticky top-0 z-20 border-b border-white/10 bg-stone-950/95">
+    <div class="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">
+      <img src="/fotos/logo-88.webp" width="40" height="40" alt="" class="h-10 w-10 shrink-0 rounded-full">
+      <h1 class="min-w-0 truncate font-display text-lg font-extrabold text-white sm:text-xl">Entregas</h1>
+      <span id="con" role="status" class="ml-auto inline-flex shrink-0 items-center gap-2 rounded-full bg-stone-800 px-3 py-1 text-sm font-bold text-stone-300"><span class="h-2 w-2 rounded-full bg-stone-500"></span>Desconectado</span>
+      <button id="sair" type="button" class="hidden min-h-[44px] shrink-0 rounded-xl px-3 text-sm font-bold text-stone-300 ring-1 ring-white/10 transition hover:bg-stone-800 hover:text-white">Sair</button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-2xl px-4 pb-28 pt-4 sm:pt-6">
+    <section id="semConfig" class="hidden rounded-2xl bg-stone-900 p-5">
+      <h2 class="font-display text-lg font-extrabold text-white">Banco de pedidos não configurado</h2>
+      <p class="mt-2">Preencha <code>pedidos-config.js</code> com a URL e a chave pública do projeto Supabase da loja.</p>
+    </section>
+
+    <form id="login" class="mx-auto mt-6 hidden max-w-sm rounded-2xl bg-stone-900 p-5 sm:mt-12" novalidate>
+      <h2 class="font-display text-xl font-extrabold text-white">Entrar nas entregas</h2>
+      <p class="mt-1 text-sm text-stone-400">Use o login da equipe da loja, o mesmo do painel.</p>
+      <label class="mt-4 block text-sm font-bold text-stone-300">E-mail<input id="email" name="email" type="email" autocomplete="username" required class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 focus:ring-2 focus:ring-red-400"></label>
+      <label class="mt-3 block text-sm font-bold text-stone-300">Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required class="mt-1 w-full rounded-xl border-0 bg-stone-800 px-3.5 py-3 text-base text-white ring-1 ring-white/10 focus:ring-2 focus:ring-red-400"></label>
+      <p id="loginErro" role="alert" class="mt-3 min-h-[1.25rem] text-sm font-bold text-rose-400"></p>
+      <button type="submit" class="mt-2 min-h-[48px] w-full rounded-xl bg-red-600 font-extrabold text-white transition hover:brightness-110 active:scale-[.97]">Entrar</button>
+    </form>
+
+    <div id="app" class="hidden">
+      <!-- pedido cancelado depois de entrar na rota: não pode passar despercebido -->
+      <div id="alertas" class="mb-4 space-y-3 empty:hidden"></div>
+
+      <section aria-labelledby="rotaT" class="rounded-2xl bg-stone-900 p-4">
+        <h2 id="rotaT" class="text-sm font-bold text-stone-400">Melhor rota</h2>
+        <p id="rotaRes" role="status" class="mt-1 font-display text-2xl font-extrabold text-white">Carregando…</p>
+        <p id="rotaSub" class="mt-0.5 text-sm text-stone-400"></p>
+
+        <div id="proxima" class="mt-4"></div>
+
+        <fieldset class="mt-4 border-t border-white/10 pt-4">
+          <legend class="float-left w-full text-sm font-bold text-stone-300">Começar a rota de</legend>
+          <div id="origens" class="clear-both grid grid-cols-2 gap-2 pt-2"></div>
+        </fieldset>
+        <label class="mt-2 flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-bold text-white"><input id="volta" type="checkbox" class="h-5 w-5 accent-red-600">Voltar para a loja no fim</label>
+        <p id="rotaMsg" role="alert" class="mt-1 text-sm font-bold text-amber-300 empty:hidden"></p>
+        <div id="mapas" class="mt-2 space-y-1 empty:hidden"></div>
+      </section>
+
+      <div class="mt-6 flex items-baseline justify-between gap-3">
+        <h2 class="font-display text-xl font-extrabold text-white">Paradas</h2>
+        <span id="cont" class="text-sm text-stone-400"></span>
+      </div>
+      <ol id="paradas" class="mt-3 space-y-3"></ol>
+      <div id="vazio" class="mt-3 hidden rounded-2xl bg-stone-900 px-5 py-10 text-center">
+        <svg aria-hidden="true" viewBox="0 0 24 24" class="mx-auto h-8 w-8 text-stone-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+        <p class="mt-3 font-bold text-white">Nenhuma entrega para levar agora.</p>
+        <p class="mt-1 text-sm text-stone-400">As entregas novas aparecem aqui sozinhas.</p>
+      </div>
+
+      <section id="depoisBox" aria-labelledby="depoisT" class="mt-6 hidden">
+        <h2 id="depoisT" class="font-display text-lg font-extrabold text-white">Fora desta saída</h2>
+        <p class="mt-1 text-sm text-stone-400">Não entram na rota. Toque em Pôr na rota quando for levar.</p>
+        <ul id="depois" class="mt-3 space-y-3"></ul>
+      </section>
+
+      <section id="semLocBox" aria-labelledby="semLocT" class="mt-6 hidden">
+        <h2 id="semLocT" class="font-display text-lg font-extrabold text-white">Sem localização no mapa</h2>
+        <p class="mt-1 text-sm text-stone-400">O cliente não mandou a localização. Siga pelo endereço ou ligue para ele.</p>
+        <ul id="semLoc" class="mt-3 space-y-3"></ul>
+      </section>
+
+      <details id="feitasBox" class="mt-6 hidden rounded-2xl bg-stone-900">
+        <summary class="flex min-h-[52px] cursor-pointer items-center justify-between gap-3 px-4 font-display text-lg font-extrabold text-white"><span id="feitasT">Entregues</span><svg aria-hidden="true" viewBox="0 0 24 24" class="gira h-5 w-5 shrink-0 text-stone-400 transition" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <ul id="feitas" class="space-y-2 px-4 pb-4"></ul>
+      </details>
+
+      <p class="mt-8 text-xs leading-relaxed text-stone-500">Mostra as entregas das últimas 12 horas que já podem sair: Pix só aparece depois de pago, e pedidos cancelados somem. A ordem das paradas é a de menor tempo pelas ruas, calculada pelo OSRM com tempo de carro. "Entregue" fica guardado só neste celular. Endereço e telefone são de clientes: não mostre a tela a quem não é da loja.</p>
+    </div>
+  </main>
+
+  <div id="aviso" role="status" aria-live="polite" class="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"></div>
+
+  <script>
+    "use strict";
+    var $ = function (i) { return document.getElementById(i) };
+    var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] }) };
+    var R = function (v) { var p = (+v || 0).toFixed(2).split("."); return "R$ " + p[0].replace(/\B(?=(\d{3})+$)/g, ".") + "," + p[1] };
+    var hora = function (d) { return new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Belem" }) };
+    var Q = new URLSearchParams(location.search), DEMO = Q.get("demo") === "1", TESTE = DEMO || Q.get("teste") === "1";
+    var pref = function (k, v) { k = (DEMO ? "demo_" : "") + "entregador_" + k; try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)) } catch (e) { return null } };
+
+    /* mesma coordenada de CFG.lojaLat / CFG.lojaLng no index.html */
+    var LOJA = { lat: -1.3890947, lng: -48.4254632 };
+    var MAPA_OK = /^https:\/\/www\.google\.com\/maps\?q=(-?[0-9.]+),(-?[0-9.]+)$/;
+    var CAMPOS = "id,numero,criado_em,teste,tipo,nome,telefone,endereco,referencia,mapa,itens,observacao,total,taxa,pagamento,troco_para,pix_status,cancelado_em";
+    var DIA = 24 * 3600 * 1000;
+
+    var E = {
+      sb: null, pedidos: {}, carregou: false,
+      feitos: pref("feitos") || {},     // id -> quando foi entregue (só neste celular)
+      depois: pref("depois") || {},     // id -> tirado desta saída
+      desde: pref("desde"),             // última entrega: a rota continua de lá
+      origem: pref("origem") || "loja", // loja | desde | gps
+      volta: pref("volta") !== false,
+      gps: null, gpsBusy: false, gpsErro: "",
+      rota: null, calc: 0, cache: {}, alertas: [], ordem: []
+    };
+    /* limpa o que passou de um dia */
+    (function () {
+      var agora = Date.now();
+      ["feitos", "depois"].forEach(function (k) { Object.keys(E[k]).forEach(function (id) { if (agora - E[k][id] > DIA) delete E[k][id] }); pref(k, E[k]) });
+      if (E.desde && agora - E.desde.em > 3 * 3600 * 1000) { E.desde = null; pref("desde", null) }
+      if (E.origem === "desde" && !E.desde) E.origem = "loja";
+      if (E.origem === "gps") E.origem = E.desde ? "desde" : "loja"; // a posição é pedida de novo a cada abertura
+    })();
+
+    var ICO = {
+      nav: '<path d="m3 11 19-9-9 19-2-8-8-2z"/>',
+      tel: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
+      zap: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
+      ok: '<path d="M20 6 9 17l-5-5"/>',
+      mapa: '<path d="M14.1 6.3 9.9 4.2a2 2 0 0 0-1.8 0L3.6 6.5A1 1 0 0 0 3 7.4v12a1 1 0 0 0 1.4.9l3.7-1.9a2 2 0 0 1 1.8 0l4.2 2.1a2 2 0 0 0 1.8 0l4.5-2.3a1 1 0 0 0 .6-.9v-12a1 1 0 0 0-1.4-.9l-3.7 1.9a2 2 0 0 1-1.8 0z"/><path d="M15 5.8v15"/><path d="M9 3.2v15"/>',
+      loja: '<path d="m2 7 4.4-4.4A2 2 0 0 1 7.8 2h8.4a2 2 0 0 1 1.4.6L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-4 0V7"/><path d="M18 10a2 2 0 0 1-4 0V7"/><path d="M14 10a2 2 0 0 1-4 0V7"/><path d="M10 10a2 2 0 0 1-4 0V7"/><path d="M6 10a2 2 0 0 1-4 0V7"/>',
+      eu: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/><circle cx="12" cy="12" r="7"/>',
+      pino: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+      seta: '<path d="m6 9 6 6 6-6"/>'
+    };
+    function ico(n, c) { return '<svg aria-hidden="true" viewBox="0 0 24 24" class="' + (c || "h-5 w-5") + ' shrink-0" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">' + ICO[n] + '</svg>' }
+
+    function conexao(estado) {
+      var c = { on: ["bg-emerald-500", "Conectado"], wait: ["bg-amber-400", "Reconectando…"], off: ["bg-rose-500", "Desconectado"], demo: ["bg-sky-400", "Demonstração"] }[estado];
+      $("con").innerHTML = '<span class="h-2 w-2 rounded-full ' + c[0] + '"></span>' + c[1];
+    }
+
+    /* ---- regras do pedido ---- */
+    function coord(p) { var m = MAPA_OK.exec(p.mapa || ""); return m ? { lat: +m[1], lng: +m[2] } : null }
+    function liberado(p) { return !p.pix_status || p.pix_status === "pago" }
+    function de12h(p) { return Date.now() - new Date(p.criado_em) < 12 * 3600 * 1000 }
+    function entrega(p) { return p.tipo === "entrega" && (!p.teste || TESTE) && liberado(p) && !p.cancelado_em && de12h(p) }
+    function lista() { return Object.keys(E.pedidos).map(function (k) { return E.pedidos[k] }).filter(entrega) }
+    function pendentes() { return lista().filter(function (p) { return !E.feitos[p.id] }) }
+    function paradas() { return pendentes().filter(function (p) { return coord(p) && !E.depois[p.id] }) }
+
+    function zap(t) { var d = String(t || "").replace(/\D/g, ""); return d.length === 10 || d.length === 11 ? "55" + d : d.length === 12 || d.length === 13 ? d : "" }
+    function cobrar(p) {
+      var pg = p.pagamento || "";
+      if (p.pix_status === "pago") return ["bg-emerald-400/10 text-emerald-300", "Já pago no Pix · não cobrar"];
+      var base = p.taxa == null ? "Taxa a confirmar com o cliente · itens " + R(p.total) : "Receber " + R(p.total);
+      if (pg === "Dinheiro") {
+        var tr = Number(p.troco_para) > Number(p.total) ? Math.round((p.troco_para - p.total) * 100) / 100 : 0;
+        return ["bg-amber-400/15 text-amber-200", base + " em dinheiro" + (tr ? " · levar " + R(tr) + " de troco (paga com " + R(p.troco_para) + ")" : " · sem troco")];
+      }
+      if (/cart/i.test(pg)) return ["bg-sky-400/10 text-sky-200", base + " no " + (/d[eé]bito/i.test(pg) ? "débito" : "crédito") + " · levar a maquininha"];
+      return ["bg-stone-800 text-white", base + (pg ? " · " + pg : "")];
+    }
+
+    /* ---- distância e tempo ---- */
+    function km(m) { return m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1).replace(".", ",") + " km" }
+    function min(s) { var m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") + " min" : "") }
+    function reta(a, b) {
+      var r = Math.PI / 180, x = (b.lat - a.lat) * r, y = (b.lng - a.lng) * r;
+      var h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(y / 2) * Math.sin(y / 2);
+      return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    }
+    var ll = function (p) { return p.lat.toFixed(6) + "," + p.lng.toFixed(6) };
+
+    /* matriz de tempos pelas ruas (OSRM). Sem resposta, usa a linha reta com folga, a uns 25 km/h */
+    function aprox(pts) {
+      var D = pts.map(function (a) { return pts.map(function (b) { return reta(a, b) * 1.35 }) });
+      return { D: D, T: D.map(function (l) { return l.map(function (d) { return d / (25 / 3.6) }) }), real: false };
+    }
+    function matriz(pts) {
+      var chave = pts.map(ll).join(";");
+      if (E.cache[chave]) return Promise.resolve(E.cache[chave]);
+      var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort() }, 9000);
+      var url = "https://router.project-osrm.org/table/v1/driving/" + pts.map(function (p) { return p.lng.toFixed(6) + "," + p.lat.toFixed(6) }).join(";") + "?annotations=duration,distance";
+      return fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) { return r.json() }).then(function (j) {
+        clearTimeout(t);
+        if (j.code !== "Ok" || !j.durations || !j.distances) throw new Error("osrm");
+        var A = aprox(pts), M = {
+          T: j.durations.map(function (l, i) { return l.map(function (v, k) { return v == null ? A.T[i][k] : v }) }),
+          D: j.distances.map(function (l, i) { return l.map(function (v, k) { return v == null ? A.D[i][k] : v }) }), real: true
+        };
+        E.cache[chave] = M; return M;
+      }).catch(function () { clearTimeout(t); return aprox(pts) });
+    }
+
+    /* ordem de menor tempo. 0 é o ponto de partida; 1..n são as paradas */
+    function custo(T, o, volta) { var c = 0, a = 0; o.forEach(function (j) { c += T[a][j]; a = j }); return c + (volta && o.length ? T[a][0] : 0) }
+    function exata(T, n, volta) { // programação dinâmica: a melhor ordem de verdade, até 12 paradas
+      var N = 1 << n, dp = new Float64Array(N * n).fill(Infinity), pai = new Int8Array(N * n).fill(-1), m, j, k;
+      for (j = 0; j < n; j++) dp[(1 << j) * n + j] = T[0][j + 1];
+      for (m = 1; m < N; m++) for (j = 0; j < n; j++) {
+        var v = dp[m * n + j]; if (!(m & (1 << j)) || v === Infinity) continue;
+        for (k = 0; k < n; k++) { if (m & (1 << k)) continue; var m2 = m | (1 << k), c = v + T[j + 1][k + 1]; if (c < dp[m2 * n + k]) { dp[m2 * n + k] = c; pai[m2 * n + k] = j } }
+      }
+      var best = Infinity, fim = 0; m = N - 1;
+      for (j = 0; j < n; j++) { var c2 = dp[m * n + j] + (volta ? T[j + 1][0] : 0); if (c2 < best) { best = c2; fim = j } }
+      var o = []; j = fim; while (j >= 0) { o.unshift(j + 1); var pj = pai[m * n + j]; m &= ~(1 << j); j = pj }
+      return o;
+    }
+    function aproximada(T, n, volta) { // mais de 12 paradas: vizinho mais perto e depois troca de trechos (2-opt)
+      var o = [], usado = {}, a = 0, s, k;
+      for (s = 0; s < n; s++) { var b = -1; for (k = 1; k <= n; k++) if (!usado[k] && (b < 0 || T[a][k] < T[a][b])) b = k; usado[b] = 1; o.push(b); a = b }
+      var melhor = custo(T, o, volta), mudou = true, voltas = 0;
+      while (mudou && voltas++ < 40) {
+        mudou = false;
+        for (var i = 0; i < o.length - 1; i++) for (k = i + 1; k < o.length; k++) {
+          var t = o.slice(0, i).concat(o.slice(i, k + 1).reverse(), o.slice(k + 1)), c = custo(T, t, volta);
+          if (c < melhor - 1) { o = t; melhor = c; mudou = true }
+        }
+      }
+      return o;
+    }
+    function melhorOrdem(T, n, volta) { return n <= 1 ? (n ? [1] : []) : n <= 12 ? exata(T, n, volta) : aproximada(T, n, volta) }
+
+    /* ---- ponto de partida ---- */
+    function partida() {
+      if (E.origem === "gps") return E.gps ? { lat: E.gps.lat, lng: E.gps.lng, nome: "onde você estava", de: "de onde você está" } : null;
+      if (E.origem === "desde" && E.desde) return { lat: E.desde.lat, lng: E.desde.lng, nome: "a entrega #" + E.desde.numero, de: "da entrega #" + E.desde.numero };
+      return { lat: LOJA.lat, lng: LOJA.lng, nome: "a loja", de: "da loja" };
+    }
+    function pegarGPS() {
+      if (!navigator.geolocation) { E.gpsErro = "Este celular não informa a localização. A rota sai da loja."; E.origem = E.desde ? "desde" : "loja"; return calcular() }
+      E.gpsBusy = true; E.gpsErro = ""; desenharRota();
+      navigator.geolocation.getCurrentPosition(function (p) {
+        E.gpsBusy = false; E.gps = { lat: p.coords.latitude, lng: p.coords.longitude, em: Date.now() }; calcular();
+      }, function (e) {
+        E.gpsBusy = false; E.origem = E.desde ? "desde" : "loja"; pref("origem", E.origem);
+        E.gpsErro = e && e.code === 1 ? "A localização está bloqueada para este site. Libere nas configurações do navegador, ou use a loja como partida." : "Não deu para pegar sua localização agora. A rota sai " + (E.desde ? "da última entrega." : "da loja.");
+        calcular();
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+    }
+
+    /* ---- rota ---- */
+    function chaveRota(ps, o) { return (o ? ll(o) : "") + "|" + (E.volta ? 1 : 0) + "|" + ps.map(function (p) { return p.id + "@" + ll(coord(p)) }).join(",") }
+    function calcular() {
+      var ps = paradas(), o = partida(), id = ++E.calc;
+      if (!ps.length || !o) { E.rota = null; desenhar(); if (!o && E.origem === "gps" && !E.gpsBusy) pegarGPS(); return }
+      var chave = chaveRota(ps, o);
+      if (E.rota && E.rota.chave === chave) return desenhar();
+      desenhar();
+      matriz([o].concat(ps.map(coord))).then(function (M) {
+        if (id !== E.calc) return;
+        var ordem = melhorOrdem(M.T, ps.length, E.volta), a = 0, trechos = [], d = 0, t = 0;
+        ordem.forEach(function (j) { trechos.push({ d: M.D[a][j], t: M.T[a][j] }); d += M.D[a][j]; t += M.T[a][j]; a = j });
+        var fim = E.volta ? { d: M.D[a][0], t: M.T[a][0] } : null; if (fim) { d += fim.d; t += fim.t }
+        E.rota = { chave: chave, ids: ordem.map(function (j) { return ps[j - 1].id }), trechos: trechos, fim: fim, d: d, t: t, real: M.real, origem: o };
+        E.ordem = E.rota.ids.slice();
+        desenhar();
+      });
+    }
+    function rotaValida() { var ps = paradas(), o = partida(); return E.rota && o && E.rota.chave === chaveRota(ps, o) ? E.rota : null }
+
+    /* links do Google Maps: um destino com até 9 paradas no caminho em cada link */
+    function linkNavegar(c) { return "https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination=" + ll(c) }
+    function linkWaze(c) { return "https://waze.com/ul?ll=" + ll(c) + "&navigate=yes" }
+    function linksRota(r, ps) {
+      var seq = r.ids.map(function (id) { return coord(E.pedidos[id]) }); if (E.volta) seq.push(LOJA);
+      var partes = [], i = 0, TAM = 10;
+      while (i < seq.length) {
+        var pt = seq.slice(i, i + TAM), u = "https://www.google.com/maps/dir/?api=1&travelmode=driving";
+        var de = i ? seq[i - 1] : E.origem === "gps" ? null : r.origem; // partindo de onde está, o Maps usa a posição ao vivo
+        if (de) u += "&origin=" + ll(de);
+        u += "&destination=" + ll(pt[pt.length - 1]);
+        if (pt.length > 1) u += "&waypoints=" + pt.slice(0, -1).map(ll).join("%7C");
+        partes.push(u); i += TAM;
+      }
+      return partes;
+    }
+
+    /* ---- tela ---- */
+    var BTN = "inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-3 text-sm font-extrabold transition active:scale-[.97] ";
+    function itensHtml(p) {
+      var it = Array.isArray(p.itens) ? p.itens : [], q = it.reduce(function (s, i) { return s + (+i.q || 0) }, 0);
+      if (!it.length) return "";
+      return '<details class="mt-3 rounded-xl bg-stone-950/50"><summary class="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 px-3 text-sm font-bold text-stone-300">Conferir a sacola · ' + q + (q === 1 ? " item" : " itens") + ico("seta", "gira h-4 w-4 text-stone-400 transition") + '</summary><ul class="space-y-1.5 px-3 pb-3 text-sm">'
+        + it.map(function (i) {
+          return '<li><span class="font-bold text-white"><span class="tabular-nums text-red-400">' + esc(i.q) + 'x</span> ' + esc(i.n) + '</span>'
+            + (Array.isArray(i.ad) && i.ad.length ? '<span class="block pl-6 text-stone-400">+ ' + esc(i.ad.join(", ")) + '</span>' : '')
+            + (i.obs ? '<span class="block pl-6 font-bold text-amber-300">Obs: ' + esc(i.obs) + '</span>' : '') + '</li>';
+        }).join("") + '</ul>' + (p.observacao ? '<p class="mx-3 mb-3 rounded-lg bg-amber-400/10 px-3 py-2 text-sm font-bold text-amber-300">Observação: ' + esc(p.observacao) + '</p>' : '') + '</details>';
+    }
+    function contato(p) {
+      var w = zap(p.telefone), t = String(p.telefone || "").replace(/[^\d+]/g, "");
+      return (t ? '<a href="tel:' + esc(t) + '" class="' + BTN + 'bg-stone-800 text-white ring-1 ring-white/10 hover:bg-stone-700">' + ico("tel", "h-4 w-4") + 'Ligar</a>' : '')
+        + (w ? '<a href="https://wa.me/' + w + '" target="_blank" rel="noopener" class="' + BTN + 'bg-stone-800 text-white ring-1 ring-white/10 hover:bg-stone-700">' + ico("zap", "h-4 w-4") + 'WhatsApp</a>' : '');
+    }
+    function cabeca(p) {
+      return '<p class="flex flex-wrap items-baseline gap-x-2"><b class="font-display text-lg font-extrabold tabular-nums text-white">#' + esc(p.numero) + '</b><span class="text-sm text-stone-400"><span class="tabular-nums">' + hora(p.criado_em) + '</span> · ' + esc(p.nome) + (p.teste ? ' · <b class="text-sky-300">teste</b>' : '') + '</span></p>'
+        + (p.endereco ? '<p class="mt-1 break-words text-base font-bold leading-snug text-white">' + esc(p.endereco) + '</p>' : '<p class="mt-1 text-sm font-bold text-amber-300">Sem endereço escrito</p>')
+        + (p.referencia ? '<p class="mt-0.5 break-words text-sm text-stone-300">Ref.: ' + esc(p.referencia) + '</p>' : '');
+    }
+    function selo(p) { var c = cobrar(p); return '<p class="mt-3 rounded-xl px-3 py-2 text-sm font-extrabold ' + c[0] + '">' + esc(c[1]) + '</p>' }
+
+    function cartaoParada(p, n, trecho, deOnde) {
+      var c = coord(p);
+      return '<li class="rounded-2xl bg-stone-900 p-4" data-pid="' + esc(p.id) + '"><div class="flex items-start gap-3">'
+        + '<span class="grid h-10 w-10 shrink-0 place-items-center rounded-full ' + (n === 1 ? 'bg-red-600' : 'bg-stone-800 ring-1 ring-white/10') + ' font-display text-lg font-extrabold tabular-nums text-white" aria-label="Parada ' + n + '">' + n + '</span>'
+        + '<div class="min-w-0 flex-1">' + cabeca(p)
+        + (trecho ? '<p class="mt-1 text-sm text-stone-400"><b class="tabular-nums text-stone-200">' + km(trecho.d) + ' · ' + min(trecho.t) + '</b> desde ' + esc(deOnde) + '</p>' : '<p class="mt-1 text-sm text-stone-500">Calculando a distância…</p>')
+        + '</div></div>' + selo(p) + itensHtml(p)
+        + '<div class="mt-3 grid grid-cols-2 gap-2">'
+        + '<a href="' + linkNavegar(c) + '" target="_blank" rel="noopener" class="' + BTN + 'bg-stone-800 text-white ring-1 ring-white/10 hover:bg-stone-700">' + ico("nav", "h-4 w-4") + 'Google Maps</a>'
+        + '<a href="' + linkWaze(c) + '" target="_blank" rel="noopener" class="' + BTN + 'bg-stone-800 text-white ring-1 ring-white/10 hover:bg-stone-700">' + ico("nav", "h-4 w-4") + 'Waze</a>'
+        + contato(p)
+        + '<button type="button" data-feito="' + esc(p.id) + '" class="' + BTN + 'col-span-2 bg-emerald-600 text-white hover:brightness-110">' + ico("ok", "h-4 w-4") + 'Entregue</button>'
+        + '</div><button type="button" data-depois="' + esc(p.id) + '" class="mt-2 min-h-[44px] w-full rounded-xl text-sm font-bold text-stone-400 transition hover:bg-stone-800 hover:text-white">Deixar fora desta saída</button></li>';
+    }
+    function cartaoSimples(p, botoes) {
+      return '<li class="rounded-2xl bg-stone-900 p-4" data-pid="' + esc(p.id) + '">' + cabeca(p) + selo(p) + itensHtml(p) + '<div class="mt-3 grid grid-cols-2 gap-2">' + botoes + '</div></li>';
+    }
+
+    function desenharRota() {
+      var ps = paradas(), r = rotaValida(), o = partida();
+      var res = $("rotaRes"), sub = $("rotaSub");
+      if (!E.carregou) { res.textContent = "Carregando…"; sub.textContent = "" }
+      else if (!ps.length) { res.textContent = pendentes().length ? "Nenhuma parada na rota" : "Tudo entregue"; sub.textContent = pendentes().length ? "Ponha uma entrega na rota para montar o caminho." : "Quando chegar entrega nova, ela aparece aqui." }
+      else if (!o) { res.textContent = ps.length + (ps.length === 1 ? " entrega" : " entregas"); sub.textContent = E.gpsBusy ? "Pegando sua localização…" : "" }
+      else if (!r) { res.textContent = ps.length + (ps.length === 1 ? " entrega" : " entregas"); sub.textContent = "Calculando a melhor ordem…" }
+      else {
+        res.innerHTML = ps.length + (ps.length === 1 ? " entrega" : " entregas") + ' <span class="text-stone-400">·</span> <span class="tabular-nums">' + km(r.d) + '</span>';
+        sub.textContent = "Cerca de " + min(r.t) + (r.real ? " pelas ruas" : "") + ", saindo " + o.de + (E.volta ? " e voltando para a loja" : "") + (r.real ? "" : " · conta aproximada: o mapa de ruas não respondeu, a ordem pode não ser a melhor");
+      }
+      /* próxima parada: a ação principal da tela */
+      var px = r ? E.pedidos[r.ids[0]] : null;
+      $("proxima").innerHTML = px ? '<a href="' + linkNavegar(coord(px)) + '" target="_blank" rel="noopener" class="' + BTN + 'min-h-[56px] w-full bg-red-600 text-base text-white hover:brightness-110">' + ico("nav") + 'Ir para a parada 1 · #' + esc(px.numero) + '</a>' : "";
+      var mp = r ? linksRota(r, ps) : [];
+      $("mapas").innerHTML = mp.length && (ps.length > 1 || E.volta) ? mp.map(function (u, i) {
+        return '<a href="' + u + '" target="_blank" rel="noopener" class="flex min-h-[44px] items-center gap-2 text-sm font-bold text-sky-300 underline underline-offset-2 hover:text-white">' + ico("mapa", "h-4 w-4") + 'Ver a rota inteira no Google Maps' + (mp.length > 1 ? " · parte " + (i + 1) + " de " + mp.length : "") + '</a>';
+      }).join("") : "";
+      var bot = function (k, rot, ic, sub2) { return '<button type="button" data-origem="' + k + '" aria-pressed="' + (E.origem === k) + '" class="flex min-h-[52px] items-center gap-2 rounded-xl bg-stone-800 px-3 text-left text-sm font-extrabold text-white ring-1 ring-white/10 transition hover:bg-stone-700 active:scale-[.97] aria-pressed:bg-white aria-pressed:text-black">' + ico(ic, "h-4 w-4") + '<span class="min-w-0"><span class="block">' + rot + '</span>' + (sub2 ? '<span class="block truncate text-xs font-bold opacity-70">' + sub2 + '</span>' : '') + '</span></button>' };
+      $("origens").innerHTML = bot("loja", "Loja", "loja") + (E.desde ? bot("desde", "Última entrega", "pino", "#" + esc(E.desde.numero)) : "") + bot("gps", E.gpsBusy ? "Localizando…" : "Onde estou", "eu");
+      $("origens").className = "clear-both grid gap-2 pt-2 " + (E.desde ? "grid-cols-3" : "grid-cols-2");
+      $("volta").checked = E.volta;
+      $("rotaMsg").textContent = E.gpsErro;
+    }
+
+    function desenhar() {
+      desenharRota();
+      var ps = paradas(), r = rotaValida(), por = {};
+      ps.forEach(function (p) { por[p.id] = p });
+      /* sem rota nova ainda: mantém a ordem anterior e põe as novas no fim */
+      var ids = r ? r.ids : E.ordem.filter(function (id) { return por[id] }).concat(ps.filter(function (p) { return E.ordem.indexOf(p.id) < 0 }).sort(function (a, b) { return a.id - b.id }).map(function (p) { return p.id }));
+      var o = partida();
+      $("paradas").innerHTML = ids.map(function (id, i) {
+        var anterior = i ? "a parada " + i : o ? o.nome : "a partida";
+        return cartaoParada(por[id], i + 1, r ? r.trechos[i] : null, anterior);
+      }).join("") + (r && r.fim ? '<li class="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm text-stone-400 ring-1 ring-white/10">' + ico("loja", "h-5 w-5 text-stone-500") + '<span>Volta para a loja · <b class="tabular-nums text-stone-200">' + km(r.fim.d) + ' · ' + min(r.fim.t) + '</b></span></li>' : "");
+      $("cont").textContent = ps.length ? ps.length + (ps.length === 1 ? " parada" : " paradas") : "";
+      $("vazio").classList.toggle("hidden", !E.carregou || ps.length > 0);
+
+      var pend = pendentes();
+      var dep = pend.filter(function (p) { return coord(p) && E.depois[p.id] });
+      $("depoisBox").classList.toggle("hidden", !dep.length);
+      $("depois").innerHTML = dep.map(function (p) { return cartaoSimples(p, '<button type="button" data-rota="' + esc(p.id) + '" class="' + BTN + 'col-span-2 bg-white text-black hover:brightness-95">Pôr na rota</button>' + contato(p)) }).join("");
+
+      var sl = pend.filter(function (p) { return !coord(p) });
+      $("semLocBox").classList.toggle("hidden", !sl.length);
+      $("semLoc").innerHTML = sl.map(function (p) { return cartaoSimples(p, contato(p) + '<button type="button" data-feito="' + esc(p.id) + '" class="' + BTN + 'col-span-2 bg-emerald-600 text-white hover:brightness-110">' + ico("ok", "h-4 w-4") + 'Entregue</button>') }).join("");
+
+      var ft = lista().filter(function (p) { return E.feitos[p.id] }).sort(function (a, b) { return E.feitos[b.id] - E.feitos[a.id] });
+      $("feitasBox").classList.toggle("hidden", !ft.length);
+      $("feitasT").textContent = "Entregues hoje · " + ft.length;
+      $("feitas").innerHTML = ft.map(function (p) {
+        return '<li class="flex items-center gap-3 rounded-xl bg-stone-950/50 px-3 py-2"><span class="min-w-0 flex-1 text-sm"><b class="tabular-nums text-white">#' + esc(p.numero) + '</b> <span class="text-stone-400">· ' + esc(p.nome) + ' · entregue às ' + hora(E.feitos[p.id]) + '</span></span><button type="button" data-desfazer="' + esc(p.id) + '" class="min-h-[44px] shrink-0 rounded-xl px-3 text-sm font-bold text-stone-300 ring-1 ring-white/10 transition hover:bg-stone-800 hover:text-white">Desfazer</button></li>';
+      }).join("");
+
+      $("alertas").innerHTML = E.alertas.map(function (a) {
+        return '<div role="alert" class="flex items-start gap-3 rounded-2xl bg-rose-600 p-4 text-white"><p class="min-w-0 flex-1"><b class="block font-display text-lg font-extrabold">Pedido #' + esc(a.numero) + ' foi cancelado</b><span class="text-sm font-bold">Não entregue. Se já saiu com ele, traga de volta para a loja.</span></p><button type="button" data-entendi="' + esc(a.id) + '" class="min-h-[44px] shrink-0 rounded-xl bg-black/25 px-3 text-sm font-extrabold">Entendi</button></div>';
+      }).join("");
+    }
+
+    var avisoT;
+    function avisar(t, desfazerId) {
+      clearTimeout(avisoT);
+      $("aviso").innerHTML = '<div class="sobe pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-white px-4 py-3 text-black shadow-[0_12px_32px_rgb(0_0_0/.5)]"><p class="min-w-0 flex-1 text-sm font-bold">' + esc(t) + '</p>' + (desfazerId ? '<button type="button" data-desfazer="' + esc(desfazerId) + '" class="min-h-[44px] shrink-0 rounded-xl bg-black px-3 text-sm font-extrabold text-white">Desfazer</button>' : '') + '</div>';
+      avisoT = setTimeout(function () { $("aviso").innerHTML = "" }, 7000);
+    }
+
+    /* ---- ações ---- */
+    function entregue(id) {
+      var p = E.pedidos[id]; if (!p) return;
+      E.feitos[id] = Date.now(); pref("feitos", E.feitos);
+      E.antes = { id: String(id), origem: E.origem, desde: E.desde }; // para o Desfazer voltar o ponto de partida
+      var c = coord(p);
+      if (c) { E.desde = { lat: c.lat, lng: c.lng, numero: p.numero, em: Date.now() }; pref("desde", E.desde); if (E.origem === "loja") E.origem = "desde" }
+      if (!pendentes().filter(function (q) { return !E.depois[q.id] }).length) { E.origem = "loja"; E.desde = null; pref("desde", null) } // saída terminou: a próxima começa na loja
+      pref("origem", E.origem === "gps" ? null : E.origem);
+      avisar("#" + p.numero + " entregue." + (paradas().length ? " A rota continua daqui." : " Saída terminada: a próxima rota começa na loja."), id);
+      calcular();
+    }
+    function desfazer(id) {
+      delete E.feitos[id]; pref("feitos", E.feitos); $("aviso").innerHTML = "";
+      var p = E.pedidos[id], a = E.antes;
+      if (a && a.id === String(id)) { E.origem = a.origem; E.desde = a.desde; E.antes = null }
+      else if (p && E.desde && E.desde.numero === p.numero) { E.desde = null; if (E.origem === "desde") E.origem = "loja" } // a partida não pode ser a própria parada
+      pref("desde", E.desde); pref("origem", E.origem === "gps" ? null : E.origem);
+      calcular();
+    }
+
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-feito],[data-desfazer],[data-depois],[data-rota],[data-origem],[data-entendi]"); if (!b) return;
+      var d = b.dataset;
+      if (d.feito) return entregue(d.feito);
+      if (d.desfazer) return desfazer(d.desfazer);
+      if (d.depois) { E.depois[d.depois] = Date.now(); pref("depois", E.depois); return calcular() }
+      if (d.rota) { delete E.depois[d.rota]; pref("depois", E.depois); return calcular() }
+      if (d.entendi) { E.alertas = E.alertas.filter(function (a) { return String(a.id) !== d.entendi }); return desenhar() }
+      if (d.origem) {
+        E.origem = d.origem; E.gpsErro = "";
+        if (d.origem === "gps") { pref("origem", null); return pegarGPS() } // posição nova a cada toque
+        pref("origem", d.origem); calcular();
+      }
+    });
+    $("volta").onchange = function () { E.volta = this.checked; pref("volta", E.volta); calcular() };
+
+    /* ---- dados ---- */
+    function receber(p) {
+      if (!p || p.tipo !== "entrega") return;
+      var antes = E.pedidos[p.id], via = antes && entrega(antes) && !E.feitos[p.id];
+      E.pedidos[p.id] = antes ? Object.assign(antes, p) : p;
+      if (via && p.cancelado_em && !E.alertas.some(function (a) { return a.id === p.id })) { E.alertas.push({ id: p.id, numero: p.numero }); if (navigator.vibrate) navigator.vibrate([300, 150, 300]) }
+      else if (E.carregou && (!antes || !entrega(antes)) && entrega(p) && !E.feitos[p.id]) { avisar("Entrega nova: #" + p.numero + (coord(p) ? "" : " (sem localização)")); if (navigator.vibrate) navigator.vibrate(200) }
+    }
+    function carregar() {
+      var desde = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
+      return E.sb.from("pedidos").select(CAMPOS).eq("tipo", "entrega").gte("criado_em", desde).order("id", { ascending: true }).limit(300).then(function (r) {
+        if (r.error) { conexao("off"); return }
+        r.data.forEach(receber);
+        E.carregou = true; calcular();
+      });
+    }
+    function entrar() {
+      $("login").classList.add("hidden"); $("app").classList.remove("hidden"); $("sair").classList.remove("hidden");
+      carregar().then(function () {
+        if (E.canal) E.sb.removeChannel(E.canal);
+        E.canal = E.sb.channel("entregas").on("postgres_changes", { event: "INSERT", schema: "public", table: "pedidos" }, function (m) { receber(m.new); calcular() })
+          .on("postgres_changes", { event: "UPDATE", schema: "public", table: "pedidos" }, function (m) { receber(m.new); calcular() })
+          .subscribe(function (s) { conexao(s === "SUBSCRIBED" ? "on" : s === "CLOSED" ? "off" : "wait") });
+        clearInterval(E.poll); E.poll = setInterval(function () { if (!document.hidden) carregar() }, 30000);
+      });
+    }
+    function mostrarLogin() { $("app").classList.add("hidden"); $("sair").classList.add("hidden"); $("login").classList.remove("hidden"); conexao("off"); $("email").focus() }
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && E.sb && E.carregou) carregar() });
+
+    $("login").onsubmit = function (e) {
+      e.preventDefault(); $("loginErro").textContent = "";
+      E.sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("senha").value }).then(function (r) {
+        if (r.error) { $("loginErro").textContent = "E-mail ou senha incorretos."; return }
+        $("senha").value = ""; entrar();
+      });
+    };
+    $("sair").onclick = function () { clearInterval(E.poll); if (E.canal) E.sb.removeChannel(E.canal); E.sb.auth.signOut().then(function () { E.pedidos = {}; E.carregou = false; E.rota = null; mostrarLogin() }) };
+
+    /* ---- demonstração: /entregador?demo=1 mostra pedidos de mentira, sem login ---- */
+    function demo() {
+      var agora = Date.now(), pts = [[-1.3812, -48.4301, "Tv. Mauriti, 1200 – Pedreira", "Casa azul, portão de ferro", "Dinheiro", 60, 47.5, 1.94, null],
+        [-1.3951, -48.4188, "Rua dos Mundurucus, 3100 – Cremação", "", "Pix", null, 38, 3, "pago"],
+        [-1.3868, -48.4402, "Av. Pedro Miranda, 850 – Pedreira", "Ao lado da farmácia", "Cartão de crédito", null, 55, 3.4, null],
+        [-1.3995, -48.4290, "Rua Diogo Móia, 410 – Umarizal", "Apto 302", "Cartão de débito", null, 29, 2.3, null],
+        [-1.3779, -48.4205, "Pass. São Pedro, 77 – Sacramenta", "", "Dinheiro", 100, 71, 2.8, null]];
+      pts.forEach(function (x, i) {
+        receber({ id: 9000 + i, numero: 4821 + i, criado_em: new Date(agora - (50 - i * 9) * 60000).toISOString(), teste: true, tipo: "entrega", nome: ["Ana", "Bruno", "Carla", "Diego", "Elaine"][i], telefone: "(91) 98888-000" + i,
+          endereco: x[2], referencia: x[3], mapa: "https://www.google.com/maps?q=" + x[0] + "," + x[1], itens: [{ q: 2, n: "X Bacon", ad: ["1x Ovo"], obs: i === 0 ? "sem cebola" : "", t: 44 }, { q: 1, n: "Coca Cola 1L", t: 10 }],
+          observacao: "", total: x[6], taxa: x[7], pagamento: x[4], troco_para: x[5], pix_status: x[8], cancelado_em: null });
+      });
+      receber({ id: 9100, numero: 4830, criado_em: new Date(agora - 20 * 60000).toISOString(), teste: true, tipo: "entrega", nome: "Fábio", telefone: "(91) 98888-0010", endereco: "Rua Curuçá, 15 – Telégrafo", referencia: "", mapa: null, itens: [{ q: 1, n: "X Tudo da Casa", t: 25 }], total: 25, taxa: null, pagamento: "Dinheiro", troco_para: null, pix_status: null, cancelado_em: null });
+      E.carregou = true; conexao("demo");
+      $("app").classList.remove("hidden"); calcular();
+    }
+
+    var c = window.PEDIDOS || {};
+    if (DEMO) demo();
+    else if (!c.url || !c.chave || !window.supabase) $("semConfig").classList.remove("hidden");
+    else {
+      E.sb = window.supabase.createClient(c.url, c.chave, { auth: { persistSession: true, autoRefreshToken: true } });
+      E.sb.auth.getSession().then(function (r) { if (r.data && r.data.session) entrar(); else mostrarLogin() });
+    }
+  </script>
+</body>
+
+</html>

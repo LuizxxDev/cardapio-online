@@ -166,6 +166,20 @@ Isso só funciona com o painel aberto pelo atalho **Painel Fabi Burguer** (janel
 - Para evitar abuso, o banco recusa, a cada 10 minutos, mais de 4 pedidos do mesmo telefone, mais de 10 da mesma conexão e mais de 120 no total.
 - **Cópia de segurança:** o plano grátis do Supabase não guarda cópias. No fim do painel, toque em **Baixar cópia** uma vez por semana. O arquivo tem dados de clientes: guarde em lugar seguro.
 
+### Entregador
+
+O entregador abre `https://fabi-burguer.vercel.app/entregador` no celular e entra com o **mesmo login da loja**. Atenção: quem tem esse login também consegue abrir o painel completo (cardápio, loja, vendas).
+
+- Aparecem as entregas das últimas 12 horas que já podem sair. Pix só aparece depois de pago. Retirada no balcão não aparece. Pedido cancelado some, e se ele já estava na rota aparece uma faixa vermelha avisando para não entregar.
+- **Melhor rota:** a página põe as paradas na ordem de menor tempo pelas ruas, calculado pelo OSRM com tempo de carro. Até 12 paradas, testa todas as ordens possíveis. Com mais de 12, usa uma conta aproximada. Se o OSRM não responder, faz uma conta pela linha reta e avisa na tela.
+- **Começar a rota de:** **Loja**, **Última entrega** ou **Onde estou** (pede a localização do celular). **Voltar para a loja no fim** já vem marcado e entra na conta da melhor ordem.
+- O botão vermelho **Ir para a parada 1** abre o Google Maps já navegando. Cada parada também tem **Google Maps**, **Waze**, **Ligar**, **WhatsApp** e o que cobrar: troco, maquininha ou "já pago no Pix".
+- **Entregue:** tira a parada da rota, e a rota passa a sair desse endereço. Dá para desfazer. Quando todas são entregues, a próxima rota volta a sair da loja. Fica guardado só naquele celular, não no banco: outro celular não vê.
+- **Deixar fora desta saída:** tira da rota um pedido que ainda não está pronto ou que vai com outro entregador.
+- Pedido sem localização vai para **Sem localização no mapa**, com endereço e telefone.
+- Para ver como funciona sem login, com pedidos de mentira: `/entregador?demo=1`. Pedidos de teste (`?aberto=1`) só aparecem em `/entregador?teste=1`.
+- O endereço da loja usado na rota está em `LOJA`, no começo do script do `entregador.html`. Se a loja mudar de lugar, mude lá também, além do `index.html` e do `calculo.js`.
+
 ## 4. Pix pelo Mercado Pago
 
 Com `pixOnline: true` no `index.html`, o Pix é cobrado pelo Mercado Pago:

@@ -2,5 +2,6 @@ User-agent: *
 Allow: /
 Disallow: /*?aberto=
 Disallow: /painel
+Disallow: /entregador
 
 Sitemap: https://fabi-burguer.vercel.app/sitemap.xml
