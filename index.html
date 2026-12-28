@@ -278,7 +278,7 @@
     var $ = function (i) { return document.getElementById(i) };
     var SB = function () { return window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" };
     var R = function (v) { var p = v.toFixed(2).split("."); return "R$ " + p[0].replace(/\B(?=(\d{3})+$)/g, ".") + "," + p[1] };
-    var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] }) };
+    var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] }) };
     var norm = function (t) { return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() };
     var C = {
       stepH: "h-11 w-11 rounded-full bg-black/40 text-xl font-extrabold leading-none text-white ring-1 ring-white/30 transition active:scale-[.92] [&:last-child]:bg-white [&:last-child]:text-red-700 [&:last-child]:ring-0",
