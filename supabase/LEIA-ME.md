@@ -142,7 +142,7 @@ Para mudar o valor mínimo ou a porcentagem, altere `promoMin` e `promoPct` no `
 
 ### Tema de Ano Novo
 
-O cardápio ganha um fio dourado sob o cabeçalho, um brilho dourado no logo, fogos pequenos no banner e a frase "Feliz 2027! Boas entradas da Fabi Burguer." O ano da frase muda sozinho: em dezembro mostra o ano que vem; em janeiro, o ano que começou. Com `anoNovo: "auto"` no `CFG` do `index.html`, o tema liga sozinho de 26 de dezembro a 6 de janeiro (horário de Belém) e some depois, sem precisar mexer. Use `true` para deixar sempre ligado ou `false` para desligar. Para ver como fica fora da época, abra o site com `?anonovo=1` no fim do endereço; `?anonovo=0` mostra sem o tema. Os fogos param quando o banner sai da tela, e quem pede "reduzir movimento" no celular vê o tema sem fogos.
+O cardápio ganha um fio dourado sob o cabeçalho, um brilho dourado no logo, uma foto de fundo com fogos (`fotos/hero-ano-novo.webp` e, no celular, `fotos/hero-ano-novo-800.webp`), fogos pequenos animados no banner e a frase "Feliz 2027! Boas entradas da Fabi Burguer." O ano da frase muda sozinho: em dezembro mostra o ano que vem; em janeiro, o ano que começou. Com `anoNovo: "auto"` no `CFG` do `index.html`, o tema liga sozinho de 26 de dezembro a 6 de janeiro (horário de Belém) e some depois, sem precisar mexer. Use `true` para deixar sempre ligado ou `false` para desligar. Para ver como fica fora da época, abra o site com `?anonovo=1` no fim do endereço; `?anonovo=0` mostra sem o tema. Os fogos param quando o banner sai da tela, e quem pede "reduzir movimento" no celular vê o tema sem fogos.
 
 ### Voz
 

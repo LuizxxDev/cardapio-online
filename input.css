@@ -69,6 +69,14 @@ textarea {
   transition: opacity .4s ease
 }
 
+/* no computador a foto começa no meio da tela: some aos poucos, sem emenda */
+@media (min-width: 1024px) {
+  .hero-foto {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%);
+    mask-image: linear-gradient(90deg, transparent, #000 22%)
+  }
+}
+
 .foto {
   transition-property: opacity, transform
 }

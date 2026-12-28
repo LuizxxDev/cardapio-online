@@ -153,7 +153,8 @@
   <div id="closed" class="hidden border-b border-rose-500/25 bg-rose-500/10"><div class="mx-auto flex max-w-6xl items-start gap-3 px-4 py-3 text-sm text-rose-100"><span data-ic="clock" class="mt-0.5 text-rose-400"></span><p id="closedT"></p></div></div>
   <script>iniFechado()</script>
   <section class="relative overflow-hidden border-b border-white/10 bg-stone-950 py-6 sm:py-16 lg:py-20">
-    <picture><source media="(max-width: 767px)" srcset="fotos/hero-bg-800.webp" width="800" height="300"><img src="fotos/hero-bg.webp" width="1600" height="600" alt="" fetchpriority="high" class="pointer-events-none absolute inset-y-0 right-0 h-full w-full hero-foto select-none object-cover object-right lg:w-[78%]"></picture>
+    <picture><source id="heroS" media="(max-width: 767px)" srcset="fotos/hero-bg-800.webp" width="800" height="300"><img id="heroI" src="fotos/hero-bg.webp" width="1600" height="600" alt="" fetchpriority="high" class="pointer-events-none absolute inset-y-0 right-0 h-full w-full hero-foto select-none object-cover object-right lg:w-[78%]"></picture>
+    <script>if (anoNovoOn()) { document.getElementById("heroS").srcset = "fotos/hero-ano-novo-800.webp"; document.getElementById("heroI").src = "fotos/hero-ano-novo.webp" } // fundo com fogos, só na época</script>
     <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-stone-950/30 lg:bg-transparent"></div>
     <div id="fogos" class="fogos" aria-hidden="true"></div>
     <div class="relative mx-auto grid max-w-6xl items-center gap-8 px-4 lg:grid-cols-2">
@@ -1029,7 +1030,7 @@
       var n = $("fogos"); if (!n || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
       var r = Math.random, cor = ["#fcd34d", "#fde68a", "#fafaf9", "#e5604d"], k = innerWidth < 768 ? 4 : 6, h = "";
       for (var i = 0; i < k; i++) {
-        var d = 3.6 + r() * 2.4, x = (i + .15 + r() * .7) / k * 100, f = "";
+        var d = 3.6 + r() * 2.4, x = (i + .15 + r() * .7) / k * (innerWidth < 1024 ? 100 : 58), /* no computador, só à esquerda do lanche */ f = "";
         for (var j = 0; j < 12; j++) f += '<i style="--r:' + j * 30 + 'deg"></i>';
         h += '<b style="--x:' + x.toFixed(1) + '%;--y:' + (8 + r() * 50).toFixed(1) + '%;--R:' + Math.round(26 + r() * 30) + 'px;--c:' + cor[i % cor.length] + ';--d:' + d.toFixed(1) + 's;--a:-' + (r() * d).toFixed(1) + 's">' + f + '</b>';
       }
