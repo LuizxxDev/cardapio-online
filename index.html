@@ -152,7 +152,7 @@
   <main>
   <div id="closed" class="hidden border-b border-rose-500/25 bg-rose-500/10"><div class="mx-auto flex max-w-6xl items-start gap-3 px-4 py-3 text-sm text-rose-100"><span data-ic="clock" class="mt-0.5 text-rose-400"></span><p id="closedT"></p></div></div>
   <script>iniFechado()</script>
-  <section class="relative overflow-hidden border-b border-white/10 bg-stone-950 py-6 sm:py-16 lg:py-20">
+  <section class="relative overflow-hidden border-b border-white/10 bg-stone-950 py-4 sm:py-16 lg:py-20">
     <picture><source id="heroS" media="(max-width: 767px)" srcset="fotos/hero-bg-800.webp" width="800" height="300"><img id="heroI" src="fotos/hero-bg.webp" width="1600" height="600" alt="" fetchpriority="high" class="pointer-events-none absolute inset-y-0 right-0 h-full w-full hero-foto select-none object-cover object-right lg:w-[78%]"></picture>
     <script>if (anoNovoOn()) { document.getElementById("heroS").srcset = "fotos/hero-ano-novo-800.webp"; document.getElementById("heroI").src = "fotos/hero-ano-novo.webp" } // fundo com fogos, só na época</script>
     <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-stone-950/30 lg:bg-transparent"></div>
@@ -160,17 +160,18 @@
     <div class="relative mx-auto grid max-w-6xl items-center gap-8 px-4 lg:grid-cols-2">
       <div class="space-y-3 text-center sm:space-y-5 lg:text-left">
         <p id="promoTag" class="hidden"><span data-ic="tag" class="h-4"></span><span id="promoTxt"></span></p>
-        <h1 class="font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">Sabor que <span class="text-red-400">vicia</span></h1>
-        <p class="mx-auto max-w-xl text-sm text-stone-200 sm:text-lg lg:mx-0">Hamburgueria artesanal em Belém. Escolha seu lanche, personalize do seu jeito e envie o pedido direto para a loja.</p>
+        <h1 class="font-display text-[2rem] font-extrabold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">Sabor que <span class="text-red-400">vicia</span></h1>
+        <p class="mx-auto hidden max-w-xl text-stone-200 sm:block sm:text-lg lg:mx-0">Hamburgueria artesanal em Belém. Escolha seu lanche, personalize do seu jeito e envie o pedido direto para a loja.</p>
         <div class="flex flex-wrap items-center justify-center gap-2 pt-1 sm:gap-3 lg:justify-start"><a href="#cardapio" onclick="goMenu(event)" class="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-red-600 px-3 text-sm font-extrabold text-white transition hover:brightness-110 active:scale-[.97] sm:flex-none sm:px-8 sm:text-base"><span>Ver cardápio<span class="hidden sm:inline"> completo</span></span><span data-ic="down"></span></a>
           <a href="#info" class="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-white/10 bg-stone-900 px-3 text-sm font-medium transition hover:bg-stone-800 active:scale-[.97] sm:flex-none sm:px-6 sm:text-base"><span data-ic="clock" class="text-red-400"></span><span>Horários<span class="hidden sm:inline"> e taxas</span></span></a></div>
         <p class="anonovo-msg items-center justify-center gap-2 text-sm font-bold text-amber-200 lg:justify-start"><span data-ic="sparkles" class="text-amber-300"></span><span>Feliz <span id="anoTxt" class="num">2027</span>! Boas entradas da Fabi Burguer.</span></p></div>
     </div></section>
-  <div class="bg-stone-900 py-4"><div class="mx-auto grid max-w-6xl gap-x-6 gap-y-2.5 px-4 text-sm sm:grid-cols-3">
+  <div class="bg-stone-900 py-3 sm:py-4"><div class="mx-auto grid max-w-6xl gap-x-6 gap-y-1.5 px-4 text-[13px] sm:grid-cols-3 sm:gap-y-2.5 sm:text-sm">
     <p class="flex items-start gap-2.5"><span data-ic="bike" class="mt-px text-red-400"></span><span><b class="font-bold text-white">Entrega:</b> <span id="stEntrega"></span><script>document.getElementById("stEntrega").textContent = entregaTxt()</script></span></p>
     <p class="flex items-start gap-2.5"><span data-ic="card" class="mt-px text-red-400"></span><span><b class="font-bold text-white">Pagamento:</b> Pix, cartões e dinheiro</span></p>
     <p class="flex items-start gap-2.5"><span data-ic="store" class="mt-px text-red-400"></span><span><b class="font-bold text-white">Retirada:</b> no balcão, sem taxa</span></p></div></div>
   <p id="infoTxt" class="hidden"></p>
+  <section id="denovo" aria-label="Pedir de novo" class="hidden"></section>
   <section id="dest" aria-label="Mais pedidos" class="min-h-[33rem] scroll-mt-20"></section>
   <div id="cardapio" class="scroll-mt-20">
     <div class="relative mx-auto max-w-6xl px-3.5 pt-4"><span data-ic="search" class="pointer-events-none absolute left-7 top-[calc(1rem+1.05rem)] text-stone-400"></span><input id="q" type="search" enterkeyhint="search"
@@ -275,7 +276,7 @@
     var IMGP = { "Casal Premium": "50% 68%", "Combo Casal": "50% 75%", "Black Angus": "50% 45%" }; // posição do recorte da foto nos cards largos
     var IMGS = { "Coca Cola 1L": "fotos/coca-cola-1l.webp", "Batata com Cheddar": "fotos/batata-cheddar.webp", "Batata Chips": "fotos/batata-chips.webp", "Batata Palito": "fotos/batata-palito.webp", "Batata com Calabresa": "fotos/batata-calabresa.webp", "Batata com Cheddar e Bacon": "fotos/batata-cheddar-bacon.webp", "Batata com Nuggets": "fotos/batata-nuggets.webp", "Bacon": "fotos/bacon.webp", "Carne 90g": "fotos/carne-90g.webp", "X Dog": "fotos/x-dog.webp", "X Tudo da Casa": "fotos/x-tudo-da-casa.webp", "X Egg Bacon": "fotos/x-egg-bacon.webp", "X Bacon": "fotos/x-bacon.webp", "X Egg Calabresa": "fotos/x-egg-calabresa.webp", "Combo Família": "fotos/combo-familia.webp", "Super Combo": "fotos/super-combo.webp", "Rústico": "fotos/rustico.webp", "Franbacon": "fotos/franbacon.webp", "KFC da Casa": "fotos/kfc-da-casa.webp", "X Frango": "fotos/x-frango.webp", "Big Calabresa": "fotos/big-calabresa.webp", "X Bacon Duplo": "fotos/x-bacon-duplo.webp", "X Burguer": "fotos/x-burguer.webp", "X Egg Burguer": "fotos/x-egg-burguer.webp", "X Calabresa": "fotos/x-calabresa.webp", "Hambúrguer": "fotos/hamburguer.webp", "X Cheddar": "fotos/x-cheddar.webp", "Casal Premium": "fotos/casal-premium.webp", "Black Angus": "fotos/black-angus.webp", "Combo Casal": "fotos/combo-casal.webp" }; // exemplo: IMGS["X Bacon"]="data:image/jpeg;base64,..."
     var BUR = ["Tradicionais", "Especiais", "Frango & Cia"];
-    var cstep = 1, foldD = null, foldE = null, cart = [], editIdx = null, loc = null, rota = null, pay = "Pix", troco = "nao", trocoSel = "nao", autoEnd = false, draft = {}, lastOrder = null, cat = 0, cur = null, mq = 1, mad = {}, mop = "", Q = "", tipo = "entrega", bairroSel = "", pre = false, shareLink = "", locBusy = false;
+    var cstep = 1, foldD = null, foldE = null, cart = [], editIdx = null, loc = null, rota = null, pay = "", troco = "nao", trocoSel = "nao", autoEnd = false, draft = {}, lastOrder = null, cat = 0, cur = null, mq = 1, mad = {}, mop = "", Q = "", tipo = "entrega", bairroSel = "", pre = false, shareLink = "", locBusy = false;
     var $ = function (i) { return document.getElementById(i) };
     var SB = function () { return window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" };
     var R = function (v) { var p = v.toFixed(2).split("."); return "R$ " + p[0].replace(/\B(?=(\d{3})+$)/g, ".") + "," + p[1] };
@@ -472,7 +473,8 @@
     function thumb(it, big) { return IMGS[it.k] ? '<img loading="' + (big === 1 ? 'eager' : 'lazy') + '" decoding="async" width="' + (big ? 720 : 256) + '" height="' + (big ? 720 : 256) + '" onerror="imgFail(this,' + it.id + ')" src="' + (big ? IMGS[it.k] : IMGS[it.k].replace("fotos/", "fotos/mini/")) + '" alt="" class="foto h-full w-full object-cover transition duration-300 group-hover:scale-105" style="object-position:' + (IMGP[it.k] || "50% 50%") + (IMGC[it.k] ? ';object-fit:contain' : '') + '">' : ph(it) }
     /* destaques: cards grandes com foto; no celular deslizam com o dedo, no desktop ficam em grade */
     function drawDest() {
-      var el = $("dest"), l = CFG.maisPedidos.map(function (n) { return all.filter(function (x) { return !x.x && x.k === n })[0] }).filter(Boolean);
+      drawDenovo(); // destaque só do que dá para pedir: esgotado não aparece aqui
+      var el = $("dest"), l = CFG.maisPedidos.map(function (n) { return all.filter(function (x) { return !x.x && x.k === n })[0] }).filter(function (it) { return it && !off(it) });
       el.classList.remove("min-h-[33rem]");
       if (!l.length || Q) { show(el, false); return }
       show(el, true);
@@ -511,7 +513,37 @@
       return '<div class="mt-3 flex items-start gap-2.5 rounded-xl p-3 text-sm ring-1 ' + (d ? 'bg-emerald-500/10 text-emerald-200 ring-emerald-500/30' : 'bg-amber-400/10 text-amber-100 ring-amber-400/25') + '">' + ic(d ? "ok" : "tag", "mt-0.5 h-4 w-4 shrink-0 " + (d ? "text-emerald-300" : "text-amber-300")) + '<span>' + (d ? 'Você ganhou <b class="text-white">' + CFG.promoPct + '% de desconto</b>: menos <b class="num text-white">' + R(d) + '</b> no pedido.' : 'Faltam <b class="num text-white">' + R(f) + '</b> em itens para ganhar <b class="text-white">' + CFG.promoPct + '% de desconto</b>.') + '</span></div>';
     }
     function cnt() { var c = 0; cart.forEach(function (l) { c += l.q }); return c }
-    function bar() { ST("cart3", cart.map(function (l) { var it = all[l.id]; return { u: it.u, n: it.n, q: l.q, op: l.op || "", ad: Object.keys(l.ad).map(function (k) { return { u: ADD[k].u, n: ADD[k].n, q: l.ad[k] } }), obs: l.obs } })); var c = cnt(); show($("bar"), c > 0); if (c > (bar.p || 0)) { var bb = $("barB"); bb.classList.remove("bump"); void bb.offsetWidth; bb.classList.add("bump") } var hb = $("hbadge"); if (hb) { hb.textContent = c; hb.classList.toggle("hidden", !c) } $("htot").textContent = R(totalG()); bar.p = c; $("barN").textContent = "Ver carrinho · " + c + (c > 1 ? " itens" : " item"); $("barT").textContent = R(totalG()) }
+    /* carrinho em formato guardável (pelo código e pelo nome do item) e de volta: serve para o carrinho salvo e para o "Pedir de novo" */
+    function paraLista(c) { return c.map(function (l) { var it = all[l.id]; return { u: it.u, n: it.n, q: l.q, op: l.op || "", ad: Object.keys(l.ad).map(function (k) { return { u: ADD[k].u, n: ADD[k].n, q: l.ad[k] } }), obs: l.obs } }) }
+    function deLista(c) {
+      var achar = function (x) { return all.filter(function (o) { return !o.x && (x.u != null && o.u != null ? o.u === x.u : o.n === x.n) })[0] }, r = [];
+      if (Array.isArray(c)) c.forEach(function (l) {
+        var it = l && l.q > 0 && achar(l); if (!it) return; var ad = {};
+        (l.ad || []).forEach(function (a) { var o = achar(a), k = ADD.indexOf(o); if (k > -1 && a.q > 0) ad[k] = a.q });
+        r.push({ id: it.id, q: l.q, op: l.op || "", ad: ad, obs: l.obs || "" });
+      });
+      return r;
+    }
+    /* último pedido que chegou na loja: vira o cartão "Pedir de novo" no topo do cardápio */
+    function guardarUltimo(o) { if (o && o.lista && o.lista.length && !TESTE) ST("ultimo", { t: Date.now(), l: o.lista }) }
+    function ultimoVale() {
+      var u = ST("ultimo"); if (!u || !Array.isArray(u.l) || Date.now() - u.t > 120 * 86400000) return null;
+      var s = cart; cart = deLista(u.l); var fora = limparCart(), l = cart; cart = s;
+      return l.length ? { l: l, fora: fora } : null;
+    }
+    function drawDenovo() {
+      var el = $("denovo"); if (!el) return; var u = !cart.length && !Q && !lastOrder ? ultimoVale() : null;
+      show(el, !!u); if (!u) { el.innerHTML = ""; return }
+      var s = cart; cart = u.l; var tot = sub(); cart = s;
+      var nomes = u.l.map(function (l) { return l.q + "× " + nomeL(l) }).join(", ");
+      el.innerHTML = '<div class="mx-auto max-w-6xl px-3.5 pt-5"><div class="flex items-center gap-3 rounded-2xl bg-stone-900 p-3.5 ring-1 ring-red-500/40">'
+        + '<span aria-hidden="true" class="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-red-600/15 text-red-400">' + ic("bag", "h-5 w-5") + '</span>'
+        + '<div class="min-w-0 flex-1"><p class="text-xs font-extrabold uppercase tracking-wide text-red-400">Seu último pedido</p><p class="mt-0.5 line-clamp-2 text-sm font-bold leading-snug text-white">' + esc(nomes) + '</p>'
+        + '<p class="mt-0.5 text-xs text-stone-400"><span class="num">' + R(tot) + '</span>' + (u.fora.length ? ' · sem ' + esc(u.fora.join(", ")) + ', que esgotou' : '') + '</p></div>'
+        + '<button type="button" onclick="pedirDeNovo()" class="min-h-[44px] shrink-0 rounded-xl bg-red-600 px-3.5 text-sm font-extrabold text-white transition hover:brightness-110 active:scale-[.97]">Pedir de novo</button></div></div>';
+    }
+    function pedirDeNovo() { var u = ultimoVale(); if (!u) return drawDenovo(); cart = u.l; drawMenu(); bar(); openCart(); if (u.fora.length) toast(avisoFora(u.fora), null, 5000) }
+    function bar() { ST("cart3", paraLista(cart)); drawDenovo(); var c = cnt(); show($("bar"), c > 0); if (c > (bar.p || 0)) { var bb = $("barB"); bb.classList.remove("bump"); void bb.offsetWidth; bb.classList.add("bump") } var hb = $("hbadge"); if (hb) { hb.textContent = c; hb.classList.toggle("hidden", !c) } $("htot").textContent = R(totalG()); bar.p = c; $("barN").textContent = "Ver carrinho · " + c + (c > 1 ? " itens" : " item"); $("barT").textContent = R(totalG()) }
     var lastFocus = null;
     function rememberFocus() { lastFocus = document.activeElement }
     function restoreFocus() { var f = lastFocus; lastFocus = null; if (f && f.focus && document.body.contains && document.body.contains(f)) f.focus() }
@@ -672,7 +704,7 @@
     function pixQR() { var q = $("pixqr"); if (!q || !lastOrder || !lastOrder.pix || !window.QRCode) return; new QRCode(q, { text: lastOrder.pix, width: 180, height: 180, correctLevel: QRCode.CorrectLevel.M }); q.removeAttribute("title"); q.setAttribute("role", "img"); q.setAttribute("aria-label", "QR code do Pix no valor de " + R(lastOrder.tot)); q.classList.remove("hidden") }
     function setTipo(v) { tipo = v; pre = false; kf(fill) }
     function setBairro(v) { bairroSel = v; kf(fill) }
-    function clearCli() { try { localStorage.removeItem("fb_cli") } catch (e) { } ["nome", "tel", "rua", "num", "ref"].forEach(function (i) { var x = $(i); if (x) x.value = "" }); bairroSel = ""; foldD = foldE = false; fill() }
+    function clearCli() { try { localStorage.removeItem("fb_cli"); localStorage.removeItem("fb_ultimo") } catch (e) { } pay = ""; ["nome", "tel", "rua", "num", "ref"].forEach(function (i) { var x = $(i); if (x) x.value = "" }); bairroSel = ""; foldD = foldE = false; fill() }
     /* botão voltar do celular: cada janela aberta ocupa uma entrada do histórico */
     var hN = 0, hPop = false, hSkip = 0, hFila = 0;
     function hPush() { history.pushState({ janela: 1 }, "") }
@@ -865,7 +897,8 @@
       var m2 = "🛵 *ENTREGA – Pedido #" + id + "*\n\n👤 " + v("nome") + "\n📞 " + v("tel") + "\n📍 " + end + gps
         + "\n\n💳 " + pg + "\n💰 Valor a receber: " + (pay === "Dinheiro" || pay.indexOf("Cartão") === 0 ? R(tot) : "Pago via Pix – confirmar com a loja");
       var u1 = "https://wa.me/" + CFG.loja + "?text=" + encodeURIComponent(m1); lastOrder = { id: id, m2: m2, ent: ent, pay: pay, u1: u1, tot: tot, pend: fee() === null, pix: CFG.pix && pay === "Pix" && fee() !== null ? pixCode(tot, "FB" + id) : "" };
-      var sv = ST("cli") || {}; sv.nome = v("nome"); sv.tel = v("tel"); sv.tipo = tipo; if (ent) { sv.rua = v("rua"); sv.num = v("num"); sv.bai = v("bai"); sv.ref = v("ref"); sv.bairro = bairroSel } ST("cli", sv); draft = snap(); // se voltar da próxima tela, o formulário continua preenchido
+      lastOrder.lista = paraLista(cart); lastOrder.soma = sub();
+      var sv = ST("cli") || {}; sv.nome = v("nome"); sv.tel = v("tel"); sv.tipo = tipo; sv.pay = pay; if (ent) { sv.rua = v("rua"); sv.num = v("num"); sv.bai = v("bai"); sv.ref = v("ref"); sv.bairro = bairroSel } ST("cli", sv); draft = snap(); // se voltar da próxima tela, o formulário continua preenchido
       var dados = {
         numero: id, teste: TESTE, tipo: ent ? "entrega" : "retirada", nome: v("nome"), telefone: v("tel"),
         endereco: ent ? v("rua") + ", " + v("num") + " – " + v("bai") : null, referencia: ent && v("ref") ? v("ref") : null,
@@ -891,7 +924,7 @@
       var o = lastOrder; if (!o || o.enviando || o.enviado) return;
       o.enviando = true; o.erro = ""; o.recusado = false; doneScreen();
       registrarPedido(o.envio).then(function (d) {
-        trocarNumero(o, d.numero); o.enviando = false; o.enviado = true; cart = []; draft = {}; drawMenu(); bar(); doneScreen();
+        trocarNumero(o, d.numero); o.enviando = false; o.enviado = true; guardarUltimo(o); cart = []; draft = {}; drawMenu(); bar(); doneScreen();
       }, function (er) { o.enviando = false; o.recusado = !er.rede && er.status !== 429; o.erro = er.message; if (o.recusado) lerLoja(); doneScreen() });
     }
     function falarLoja() { return "https://wa.me/" + CFG.loja + "?text=" + encodeURIComponent("Olá! Fiz o pedido #" + lastOrder.id + " pelo site.") }
@@ -931,7 +964,7 @@
       var el = $("pixTempo"); if (el) el.textContent = pixTempoTxt(m);
       if (pixFalta(m) <= 0 && !m.venceu) { m.venceu = true; if ($("pixmp")) doneScreen() }
     }, 1000);
-    function pixPago() { ST("pix", null); cart = []; bar(); drawMenu(); drawDest(); toast("Pagamento confirmado!") }
+    function pixPago() { guardarUltimo(lastOrder); ST("pix", null); cart = []; bar(); drawMenu(); drawDest(); toast("Pagamento confirmado!") }
     /* saiu da tela do Pix: cancela a cobrança antes, para ninguém pagar duas vezes. Se já tinha pago, mostra a confirmação */
     function largarPix(depois) {
       var o = lastOrder, m = o && o.mp; clearTimeout(vigiarPix.t); if (o && o.saindo) return;
@@ -1012,15 +1045,10 @@
     function newOrder() { clearTimeout(vigiarPix.t); ST("pix", null); draft = {}; lastOrder = null; cart = []; loc = null; rota = null; drawMenu(); drawDest(); bar(); closeCart() }
     (function () {
       try { localStorage.removeItem("fb_cart"); localStorage.removeItem("fb_cart2") } catch (e) { } // formato antigo, sem o nome do item
-      var achar = function (x) { return all.filter(function (o) { return !o.x && (x.u != null && o.u != null ? o.u === x.u : o.n === x.n) })[0] };
-      var c = ST("cart3"); if (Array.isArray(c)) c.forEach(function (l) {
-        var it = l && l.q > 0 && achar(l); if (!it) return; var ad = {};
-        (l.ad || []).forEach(function (a) { var o = achar(a), k = ADD.indexOf(o); if (k > -1 && a.q > 0) ad[k] = a.q });
-        cart.push({ id: it.id, q: l.q, op: l.op || "", ad: ad, obs: l.obs || "" });
-      });
+      cart = deLista(ST("cart3"));
       limparCart();
       var sp = ST("pix"); if (sp && sp.o && sp.o.mp && sp.o.mp.status === "pendente" && Date.now() - sp.t < 2 * 3600000) { lastOrder = sp.o; lastOrder.gerando = false; lastOrder.pixErro = ""; window.addEventListener("DOMContentLoaded", function () { openCart(); vigiarPix() }) } else if (sp) ST("pix", null);
-      var cl = ST("cli"); if (cl) { if (cl.tipo === "retirada" && CFG.retirada) tipo = "retirada"; if (cl.bairro && CFG.bairros.some(function (b) { return b[0] === cl.bairro })) bairroSel = cl.bairro }
+      var cl = ST("cli"); if (cl) { if (PAYI[cl.pay] && (cl.pay !== "Pix" || CFG.pix)) pay = cl.pay; if (cl.tipo === "retirada" && CFG.retirada) tipo = "retirada"; if (cl.bairro && CFG.bairros.some(function (b) { return b[0] === cl.bairro })) bairroSel = cl.bairro }
     })();
     if (promoOn()) { $("promoTxt").textContent = promoTxt(); $("promoTag").className = "inline-flex items-center gap-2 rounded-full bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-stone-950 sm:text-sm" }
     /* tema de Ano Novo: ano da frase e fogos no banner (poucos, pequenos, e parados fora da tela ou com "reduzir movimento") */
